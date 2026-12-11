@@ -60,7 +60,7 @@ make setup          # .venv, dependencies, and .env copied from .env.example
 # edit .env: ANTHROPIC_API_KEY=..., PINECONE_API_KEY=...
 make data           # data/ops.db: 400 customers, 2,000 transactions, risk flags (seeded)
 make index          # creates the 'ops-copilot' index in us-east-1 and upserts ~80 chunks
-make test           # 58 tests, Claude mocked, costs nothing
+make test           # 59 tests, Claude mocked, costs nothing
 make demo          # API + chat page together; opens http://localhost:8501. Ctrl+C stops both
 ```
 
@@ -73,7 +73,7 @@ curl -s localhost:8000/ask -H 'content-type: application/json' \
 
 ### Windows (Git Bash, no make)
 
-Run one line at a time.
+Run one line at a time. Every new Git Bash window needs `source .venv/Scripts/activate` again; the prompt shows `(.venv)` when it is active. Without it, pip installs into your main Python and the demo fails.
 
 ```bash
 git clone https://github.com/willylim74/payments-ops-agent.git
