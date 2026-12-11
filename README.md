@@ -71,6 +71,17 @@ curl -s localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question": "Why is W-1042 on hold, and what should ops do next?"}' | jq
 ```
 
+### From a cold start: `./run.sh`
+
+In Git Bash on Windows, or on macOS or Linux, one script does every step that is still missing and then starts the demo:
+
+```bash
+./run.sh            # first run: creates .venv, installs, asks you to fill in .env, then data, index, demo
+./run.sh --fresh    # also rebuilds the demo data and the Pinecone index
+```
+
+It creates `.venv` and installs the packages if needed, then creates `.env` and stops until both keys are pasted in. After that it generates `data/ops.db` and builds the Pinecone index once, then runs `python -m ops_copilot.demo`. Steps that are already done are skipped, so later runs start in seconds. If Windows says permission denied, use `bash run.sh`.
+
 ### Windows (Git Bash, no make)
 
 Run one line at a time. Every new Git Bash window needs `source .venv/Scripts/activate` again; the prompt shows `(.venv)` when it is active. Without it, pip installs into your main Python and the demo fails.
