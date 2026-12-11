@@ -38,6 +38,7 @@
   question: Which held withdrawals need a second approver before they can be released?
   expected_sources: [withdrawal-holds.md]
   expected_tools: [search_docs]
+  acceptable_tools: [query_transactions]  # listing the currently held ones is a reasonable extra
   reference: Withdrawals of S$50,000 or more need a second (four-eyes) approver from Payments Ops L2.
 
 - id: P5
