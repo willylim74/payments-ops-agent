@@ -21,6 +21,32 @@ flowchart LR
     A -->|answer + citations + cost| API
 ```
 
+### How one question is answered
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Ops analyst
+    participant API as FastAPI /ask
+    participant H as Guard (Haiku)
+    participant S as Agent (Sonnet)
+    participant DB as SQLite
+    participant PC as Pinecone
+    U->>API: Why is W-1042 on hold, and what should ops do next?
+    API->>H: Is this an ops question?
+    H-->>API: yes
+    API->>S: question + cached system prompt and tools
+    par facts first
+        S->>DB: query_transactions(txn_id=W-1042)
+        S->>DB: get_risk_summary(C-0311)
+    end
+    DB-->>S: 3 hold reasons, flags TM-01/03/05, KYC refresh_due
+    S->>PC: search_docs(escalation rules for two high flags)
+    PC-->>S: withdrawal-holds.md, aml-transaction-monitoring.md chunks
+    S-->>API: answer with numbered steps, owners, deadline, citations
+    API-->>U: answer + citations + tokens + US$ cost
+```
+
 - **The model never writes SQL.** It fills typed, strict-mode tool inputs; `db.py` validates them and runs fixed, parameterised statements on a read-only connection.
 - **No embedding code in the repo.** `ingest.py` sends raw text to a Pinecone integrated index and `search_docs` sends the query as text; Pinecone embeds both with `llama-text-embed-v2`.
 - **Every setting lives in `config.yaml`**: models, effort, top_k, chunk size, index name, prices. Swapping the agent to `claude-opus-5-5` is a one-line change.
@@ -34,7 +60,7 @@ make setup          # .venv, dependencies, and .env copied from .env.example
 # edit .env: ANTHROPIC_API_KEY=..., PINECONE_API_KEY=...
 make data           # data/ops.db: 400 customers, 2,000 transactions, risk flags (seeded)
 make index          # creates the 'ops-copilot' index in us-east-1 and upserts ~80 chunks
-make test           # 54 tests, Claude mocked, costs nothing
+make test           # 56 tests, Claude mocked, costs nothing
 make serve          # http://localhost:8000/docs
 make ui             # chat page on http://localhost:8501 (in a second terminal)
 ```
@@ -42,6 +68,26 @@ make ui             # chat page on http://localhost:8501 (in a second terminal)
 ```bash
 curl -s localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question": "Why is W-1042 on hold, and what should ops do next?"}' | jq
+```
+
+### Windows (Git Bash, no make)
+
+Run one line at a time.
+
+```bash
+git clone https://github.com/willylim74/payments-ops-agent.git
+cd payments-ops-agent
+py -3.12 -m venv .venv
+source .venv/Scripts/activate
+which python                             # should end in .venv/Scripts/python
+python -m pip install -e ".[dev,ui]"
+cp .env.example .env                     # then open .env in an editor and paste both keys
+python -m pytest -q
+python -m ops_copilot.generate_data
+python -m ops_copilot.fetch_mas          # optional: 3 public MAS PDFs into data/mas/
+python -m ops_copilot.ingest --reset
+python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
+python eval/run_eval.py
 ```
 
 ### Windows (PowerShell, no make)
@@ -77,7 +123,7 @@ The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_c
 | Tool | What it does | Guard rails |
 | --- | --- | --- |
 | `search_docs(query, source_set)` | Top 5 chunks from HDX procedures (and MAS guidance PDFs if loaded), each with a citation like `withdrawal-holds.md § Release` | Citations in the answer are checked against what was actually retrieved; unknown ones are dropped |
-| `query_transactions(txn_id, customer_id, txn_type, status, hold_reason, asset, min/max_amount_sgd, start/end_date, group_by, limit)` | Rows or grouped counts and SGD totals; linked risk flags when a `txn_id` is given | Enum and regex validation, parameterised SQL, `group_by` from a fixed whitelist, max 25 rows |
+| `query_transactions(txn_id, customer_id, txn_type, status, hold_reason, asset, min/max_amount_sgd, start/end_date, group_by, order_by, limit)` | Rows (newest or largest first) or grouped counts and SGD totals; linked risk flags when a `txn_id` is given | Enum and regex validation, parameterised SQL, `group_by` and `order_by` from fixed whitelists, max 25 rows |
 | `get_risk_summary(customer_id)` | Profile, open/escalated flags, flags cleared in 12 months, 30-day activity, held payments, new destinations | No restricted fields exist in the data the tool can read |
 
 ## The data
@@ -112,7 +158,28 @@ Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's
 
 Each run writes `eval/results/<timestamp>.csv` and a summary JSON, so two runs (for example before and after a chunk-size change) can be compared. `make eval-retrieval` checks recall@5 on the raw questions with no Claude calls.
 
-Results: _first live run pending (needs the API keys)._
+### Results
+
+Live runs on 11 Dec 2026, `claude-sonnet-5-5` at `effort: medium`, Pinecone backend, all 25 questions:
+
+| Metric | First run | After fixes | Target |
+| --- | --- | --- | --- |
+| Recall@5 | 0.92 | **1.00** | 0.85 |
+| Faithfulness | 4.36 | **4.60** | 4.0 |
+| Correctness | 92% (23/25) | **96% (24/25)** | 80% |
+| Tool accuracy | 96% | **100%** | 90% |
+| Latency p50 / p95 | 7.2 s / 13.0 s | 6.9 s / 16.9 s | p95 < 15 s |
+| Cost per question | US$0.011 | US$0.014 | < US$0.02 |
+| Cache-hit rate | 72% | 72% | |
+
+What the first run found, and what changed:
+
+- **Unsupported advice.** The system prompt's "never tip off" rule leaked into answers as an extra closing line that no procedure supported (P1, P8, R4, M1). The rule now limits what the agent suggests, and tipping off is mentioned only when a retrieved procedure says so.
+- **Missed escalation.** M1 missed that two open high-severity flags go to Compliance L2 within 1 business day, and M2/M5 skipped the sanctions and monitoring procedures. The prompt now tells the agent to search each open flag, the escalation rules and the specific procedure (sanctions, PEP, travel rule) after looking up a hold.
+- **Sorting by the model.** P4 listed amounts out of order. `query_transactions` gained `order_by: largest`, so sorting happens in SQL.
+- **An eval bug.** The judge saw only the first 20,000 characters of tool output, so a correct citation in M1 looked unsupported. Each tool result is now capped separately.
+
+Still open: P3 leaves out the unhosted-wallet ownership proof, and p95 latency is just over target. The slowest questions need three tool rounds; streaming the answer is the planned fix.
 
 ## Cost control
 
@@ -147,4 +214,18 @@ tests/                   pytest with a mocked Anthropic client
 
 ## Why the agent is in Python, not n8n
 
-n8n is good at wiring systems together, but the agent logic needs tests, evaluation and version control, so it lives here and an n8n workflow calls `/ask` over HTTP (planned: flagged withdrawal webhook -> `/ask` -> Slack).
+n8n is good at wiring systems together, but the agent logic needs tests, evaluation and version control, so it lives here and an n8n workflow calls `/ask` over HTTP.
+
+Planned workflow (in progress):
+
+```mermaid
+flowchart LR
+    M[Monitoring system<br/>holds a withdrawal] -->|webhook| W[n8n workflow]
+    W -->|POST /ask<br/>Why is this held, what next?| API[Ops Copilot API]
+    API -->|answer + citations| W
+    W --> C{Escalation to<br/>Compliance?}
+    C -->|yes| SL[Slack: compliance channel]
+    C -->|no| SO[Slack: ops queue]
+    SL -.->|Slack down| GM[Gmail fallback]
+    SO -.->|Slack down| GM
+```
