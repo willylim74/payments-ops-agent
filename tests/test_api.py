@@ -1,3 +1,4 @@
+# Tests for the web service: the replies have the agreed fields and errors map to the right HTTP codes.
 from fastapi.testclient import TestClient
 
 from conftest import FakeClient, guard_ok, response, text_block
@@ -6,6 +7,7 @@ from ops_copilot import api
 from ops_copilot.agent import Agent
 
 
+# Swap the real agent for one wired to the fake Claude, then talk to the API without starting a server.
 def make_client(agent):
     api.app.dependency_overrides[api.get_agent] = lambda: agent
     return TestClient(api.app)

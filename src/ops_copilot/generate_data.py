@@ -7,6 +7,9 @@ demo and the eval questions have known answers.
 Usage: python -m ops_copilot.generate_data
 """
 
+# In plain English: creates a fake but realistic data set for a fictional exchange: customers,
+# their bank accounts and wallets, 2,000 transactions and risk alerts. "Seeded" random numbers
+# mean everyone who runs it gets exactly the same data, so the eval answers never change.
 from __future__ import annotations
 
 import random
@@ -16,6 +19,7 @@ from pathlib import Path
 
 from .config import Settings, get_settings
 
+# The database layout: four tables. The comments inside describe each column.
 SCHEMA = """
 CREATE TABLE customers (
     customer_id      TEXT PRIMARY KEY,          -- C-0001
@@ -70,6 +74,7 @@ CREATE INDEX ix_txn_created ON transactions(created_at);
 CREATE INDEX ix_flags_customer ON risk_flags(customer_id);
 """
 
+# Name lists and other ingredients for making up customers.
 FIRST = ["Wei Ling", "Arjun", "Siti", "Daniel", "Mei Hua", "Ravi", "Nur Aisyah", "Jun Jie", "Priya", "Marcus",
          "Hui Min", "Farhan", "Grace", "Kenji", "Anh", "Rizal", "Sofia", "Ethan", "Lakshmi", "Bao"]
 LAST = ["Tan", "Lim", "Ng", "Wong", "Kumar", "Rahman", "Lee", "Chua", "Goh", "Nair",
@@ -77,9 +82,11 @@ LAST = ["Tan", "Lim", "Ng", "Wong", "Kumar", "Rahman", "Lee", "Chua", "Goh", "Na
 COUNTRIES = ["SG"] * 14 + ["MY", "MY", "ID", "PH", "VN", "AU", "GB"]
 OCCUPATIONS = ["Software engineer", "Accountant", "Teacher", "Business owner", "Nurse", "Student",
                "Sales manager", "Freelance consultant", "Civil servant", "Trader", "Retiree", "Designer"]
+# Fixed prices used to convert crypto amounts into Singapore dollars.
 ASSET_PRICE_SGD = {"SGD": 1.0, "USDT": 1.335, "USDC": 1.335, "BTC": 128_000.0, "ETH": 4_650.0}
 
 LARGE_WITHDRAWAL_SGD = 10_000
+# How often KYC (know-your-customer) files must be refreshed, by risk level, per kyc-periodic-review.md.
 REVIEW_DAYS = {"high": 365, "medium": 730, "low": 1095}  # kyc-periodic-review.md
 
 
@@ -100,8 +107,10 @@ def _risk_rating(score: int) -> str:
     return "high" if score >= 70 else "medium" if score >= 40 else "low"
 
 
+# Builds the database from scratch.
 def build(settings: Settings | None = None, db_path: Path | None = None) -> Path:
     s = settings or get_settings()
+    # A random-number generator started from a fixed seed, so results are repeatable.
     rng = random.Random(s.data.seed)
     as_of = datetime.fromisoformat(s.data.as_of_date).replace(hour=23, minute=59, second=59)
     start = as_of - timedelta(days=90)
@@ -114,6 +123,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
     con.executescript(SCHEMA)
 
     # ---- customers -------------------------------------------------------------
+    # --- Customers: random names, countries, risk scores and KYC dates ---
     customers = []
     for i in range(1, s.data.n_customers + 1):
         cid = f"C-{i:04d}"
@@ -138,6 +148,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
     cust = {c["customer_id"]: c for c in customers}
 
     # Planted customer profiles.
+    # Overwrite a few customers with hand-written profiles used by the demo and eval questions.
     cust["C-0311"].update(full_name="Daniel Koh", country="SG", occupation="Freelance consultant",
                           onboarded_at="2023-03-14 10:12:00", kyc_status="refresh_due", kyc_tier=2,
                           last_kyc_review="2024-11-02 15:40:00", risk_rating="high", risk_score=78)
@@ -158,6 +169,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
                           risk_rating="low", risk_score=12)
 
     # ---- destinations ----------------------------------------------------------
+    # --- Destinations: each customer's bank account and (sometimes) crypto wallet ---
     destinations: dict[str, list[tuple[str, str, str]]] = {}
     for c in customers:
         onb = datetime.fromisoformat(c["onboarded_at"])
@@ -167,6 +179,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
         destinations[c["customer_id"]] = ds
 
     # ---- planted transactions ----------------------------------------------------
+    # --- Planted cases: hand-made transactions and alerts with known answers ---
     planted: list[dict] = []
     flags: list[dict] = []
 
@@ -186,6 +199,8 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
 
     # W-1042: the demo case. Large USDT withdrawal to a wallet added 19 hours earlier,
     # same day as a S$19,000 FAST deposit, KYC refresh overdue.
+    # W-1042 is the star of the demo: a big USDT withdrawal to a wallet added the evening before,
+    # on the same day as a S$19,000 deposit, from a customer whose KYC review is overdue.
     new_wallet = "0x9f3a1c...7be2"
     destinations["C-0311"].append((new_wallet, "wallet", "2026-12-07 19:41:00"))
     txn("D-1311", "C-0311", "deposit", "SGD", 19_000, "FAST", "2026-12-08 09:05:00")
@@ -240,6 +255,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
     special = {"C-0311", "C-0127", "C-0088", "C-0205", "C-0042", "C-0019"}
 
     # ---- random transactions ----------------------------------------------------
+    # --- Random background transactions (the other ~1,990) ---
     counters = {"deposit": 1000, "withdrawal": 1000, "trade": 1000}
     prefix = {"deposit": "D", "withdrawal": "W", "trade": "T"}
 
@@ -253,6 +269,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
     pool = [c for c in customers if c["customer_id"] not in special]
     rows = []
     n_random = s.data.n_transactions - len(planted)
+    # Each transaction: random customer, type, date in the last 90 days and a realistic amount.
     for _ in range(n_random):
         c = rng.choice(pool)
         ttype = rng.choices(["deposit", "withdrawal", "trade"], [0.36, 0.30, 0.34])[0]
@@ -276,6 +293,8 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
 
         status, hold, updated = "completed", None, created + timedelta(minutes=rng.randint(0, 30))
         age_h = (as_of - created).total_seconds() / 3600
+        # Apply the same hold rules the procedure documents describe, so data and policy agree:
+        # large withdrawals are held; recent ones are still on hold, older ones were released or rejected.
         if ttype == "withdrawal" and amount_sgd >= LARGE_WITHDRAWAL_SGD:
             hold = "LARGE_WITHDRAWAL"
             if age_h < 72:
@@ -309,6 +328,7 @@ def build(settings: Settings | None = None, db_path: Path | None = None) -> Path
                  "open" if status == "held" else "cleared", _ts(created),
                  "More than five withdrawals or over S$20,000 withdrawn in 24 hours.")
 
+    # Sort everything by date, number the risk alerts, and write it all to the database.
     all_txns = rows + planted
     all_txns.sort(key=lambda t: t["created_at"])
     flags.sort(key=lambda f: f["created_at"])

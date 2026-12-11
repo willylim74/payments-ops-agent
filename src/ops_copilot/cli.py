@@ -1,5 +1,6 @@
 """Ask one question from the terminal: python -m ops_copilot.cli "Why is W-1042 on hold?" """
 
+# In plain English: ask one question from the terminal and print the answer, tools used and cost.
 from __future__ import annotations
 
 import json
@@ -9,6 +10,7 @@ from .agent import Agent
 
 
 def main() -> None:
+    # Windows terminals may not print the '§' character in citations without this.
     if hasattr(sys.stdout, "reconfigure"):  # Windows consoles default to cp1252; citations use "§"
         sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) < 2:

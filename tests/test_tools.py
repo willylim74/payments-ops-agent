@@ -1,3 +1,4 @@
+# Tests for the tool menu: the forms are strict, stable, and each tool runs correctly.
 import json
 
 from ops_copilot.tools import HANDLERS, TOOLS, run_tool
@@ -49,6 +50,7 @@ def test_dispatch_risk_summary():
     assert not is_error and parsed["customer"]["pep"] is True
 
 
+# A bad input must come back as an error message for the AI, not crash the program.
 def test_bad_input_becomes_error_result():
     content, is_error, _ = run_tool("get_risk_summary", {"customer_id": "'; DROP TABLE customers;--"})
     assert is_error and content.startswith("Invalid input")

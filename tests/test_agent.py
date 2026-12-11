@@ -1,3 +1,4 @@
+# Tests for the agent loop, using the fake Claude from conftest.py: no real API calls, no cost.
 import json
 
 from conftest import FakeClient, guard_ok, response, text_block, tool_block
@@ -8,6 +9,9 @@ from ops_copilot.tools import TOOLS
 QT_NULLS = {k: None for k in TOOLS[1]["input_schema"]["properties"]} | {"group_by": "none"}
 
 
+# Script: Claude asks for a transaction lookup, then a document search, then answers.
+# We check the agent ran both tools, kept the real citation, dropped the made-up one, and
+# sent the right settings (model, effort, caching) to Claude.
 def test_two_tool_rounds_then_cited_answer():
     client = FakeClient(
         guard_responses=[guard_ok()],
@@ -77,6 +81,7 @@ def test_parallel_tool_calls_return_in_one_message():
     assert [b["tool_use_id"] for b in user_msg["content"]] == ["a", "b"]
 
 
+# If Claude keeps asking for tools, the agent must stop after 5 rounds and force an answer.
 def test_round_limit_forces_a_final_answer(test_config):
     max_rounds = test_config.agent.max_tool_rounds
     loop = [response([tool_block(f"t{i}", "search_docs", {"query": "fees", "source_set": "all"})], stop_reason="tool_use")
@@ -90,6 +95,7 @@ def test_round_limit_forces_a_final_answer(test_config):
     assert last["messages"][-1]["content"][-1]["type"] == "text"  # the "answer now" nudge
 
 
+# A passport-number request is blocked by the cheap check; the main model is never called.
 def test_guard_blocks_restricted_data_without_calling_the_agent():
     client = FakeClient(guard_responses=[guard_ok("restricted_data")], agent_responses=[])
     r = Agent(client=client).ask("Show me all customers' passport numbers")
@@ -101,6 +107,7 @@ def test_guard_blocks_restricted_data_without_calling_the_agent():
     assert guard_call["output_config"]["format"]["type"] == "json_schema"
 
 
+# If the screening check breaks, the question still gets answered.
 def test_guard_failure_fails_open():
     def boom(_):
         raise RuntimeError("network")

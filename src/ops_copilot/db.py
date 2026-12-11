@@ -4,6 +4,10 @@ The model never writes SQL. It fills in typed filters; this module validates the
 runs fixed, parameterised statements on a read-only SQLite connection.
 """
 
+# In plain English: this file answers questions about transactions and customers from the
+# SQLite database. The AI never writes database queries itself. It can only fill in a fixed form
+# (customer id, date range, status...) and this code checks every value before using it.
+# That design blocks "SQL injection", where someone smuggles database commands into an input.
 from __future__ import annotations
 
 import re
@@ -15,6 +19,7 @@ from typing import Any, Iterator
 
 from .config import Settings, get_settings
 
+# The only values each filter is allowed to take. Anything else is rejected.
 TXN_TYPES = ("deposit", "withdrawal", "trade")
 STATUSES = ("completed", "pending", "held", "rejected", "reversed")
 ASSETS = ("SGD", "USDT", "USDC", "BTC", "ETH")
@@ -22,11 +27,14 @@ HOLD_REASONS = ("LARGE_WITHDRAWAL", "NEW_DESTINATION", "VELOCITY", "DORMANT_REAC
                 "SANCTIONS_HIT", "TRAVEL_RULE_MISSING", "KYC_REFRESH_DUE", "ANY")
 GROUP_BY = ("none", "status", "txn_type", "asset", "rail", "hold_reason", "day")
 
+# Patterns that ids must match, e.g. C-0311 for a customer and W-1042 for a withdrawal.
 CUSTOMER_RE = re.compile(r"^C-\d{4}$")
 TXN_RE = re.compile(r"^[DWT]-\d{4,5}$")
 
 TXN_COLUMNS = ("txn_id, customer_id, txn_type, asset, amount, amount_sgd, rail, destination, status, "
                "hold_reason, created_at, updated_at")
+# The only ways results can be grouped. The AI picks a name from this list; it can never send
+# its own text into the query.
 GROUP_EXPR = {  # fixed whitelist: user input never reaches the SQL text
     "status": "status",
     "txn_type": "txn_type",
@@ -37,10 +45,13 @@ GROUP_EXPR = {  # fixed whitelist: user input never reaches the SQL text
 }
 
 
+# A special error for bad input. It is sent back to the AI so it can correct itself.
 class ToolInputError(ValueError):
     """Raised when the model passes an invalid filter. Returned to it as an is_error tool result."""
 
 
+# Opens the database in read-only mode: even if something went wrong, nothing can be changed
+# or deleted. 'query_only' is a second lock on top of that.
 @contextmanager
 def connect(settings: Settings | None = None, db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
     s = settings or get_settings()
@@ -56,6 +67,7 @@ def connect(settings: Settings | None = None, db_path: str | Path | None = None)
         con.close()
 
 
+# Small checkers: each one accepts a value only if it is on the allowed list or in the right format.
 def _check_enum(name: str, value: Any, allowed: tuple[str, ...]) -> str | None:
     if value is None:
         return None
@@ -95,6 +107,8 @@ def _check_amount(name: str, value: Any) -> float | None:
     return v
 
 
+# Look up transactions using only the filters given (any filter left as None is ignored).
+# Returns how many matched, their total value in SGD, and either the rows or grouped counts.
 def query_transactions(
     txn_id: str | None = None,
     customer_id: str | None = None,
@@ -113,6 +127,7 @@ def query_transactions(
     db_path: str | Path | None = None,
 ) -> dict[str, Any]:
     s = settings or get_settings()
+    # Step 1: validate every input. Any bad value stops here with a clear error.
     txn_id = _check_id("txn_id", txn_id, TXN_RE)
     customer_id = _check_id("customer_id", customer_id, CUSTOMER_RE)
     txn_type = _check_enum("txn_type", txn_type, TXN_TYPES)
@@ -127,12 +142,16 @@ def query_transactions(
     cap = s.data.max_rows_returned
     n = cap if limit is None else max(1, min(int(limit), cap))
 
+    # Step 2: build the query. The text of the query only ever contains fixed pieces like
+    # "status = ?"; the actual values go separately in 'params'. The database treats them as plain
+    # data, never as commands. This is what makes injection impossible.
     where, params = [], []
     for col, val in (("txn_id", txn_id), ("customer_id", customer_id), ("txn_type", txn_type),
                      ("status", status), ("asset", asset)):
         if val is not None:
             where.append(f"{col} = ?")
             params.append(val)
+    # A payment can have several hold reasons stored as 'A,B,C'; this matches one reason inside that list.
     if hold_reason == "ANY":
         where.append("hold_reason IS NOT NULL")
     elif hold_reason is not None:
@@ -147,6 +166,7 @@ def query_transactions(
     if start is not None:
         where.append("created_at >= ?")
         params.append(start)
+    # End date is inclusive: 'before the start of the next day' covers the whole end date.
     if end is not None:
         where.append("created_at < ?")
         params.append((date.fromisoformat(end) + timedelta(days=1)).isoformat())
@@ -157,11 +177,13 @@ def query_transactions(
         "hold_reason": hold_reason, "asset": asset, "min_amount_sgd": min_amt, "max_amount_sgd": max_amt,
         "start_date": start, "end_date": end}.items() if v is not None}
 
+    # Step 3: run the queries on the read-only connection.
     with connect(s, db_path) as con:
         total = con.execute(
             f"SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(amount_sgd), 0), 2) AS total FROM transactions {where_sql}",
             params).fetchone()
         out: dict[str, Any] = {"filters": filters, "count": total["n"], "total_amount_sgd": total["total"]}
+        # Grouped mode: counts and totals per group (e.g. per status) instead of individual rows.
         if group_by != "none":
             expr = GROUP_EXPR[group_by]
             rows = con.execute(
@@ -176,6 +198,7 @@ def query_transactions(
                 [*params, n]).fetchall()
             out["rows"] = [dict(r) for r in rows]
             out["truncated"] = total["n"] > len(rows)
+        # For a single transaction, also return the risk alerts (flags) raised on it.
         if txn_id is not None:
             flags = con.execute(
                 "SELECT flag_id, rule_code, severity, status, created_at, note FROM risk_flags "
@@ -184,6 +207,8 @@ def query_transactions(
     return out
 
 
+# One customer's full risk picture in a single call: profile, open alerts, recent activity,
+# payments on hold and newly added withdrawal destinations.
 def get_risk_summary(customer_id: str, *, settings: Settings | None = None,
                      db_path: str | Path | None = None) -> dict[str, Any]:
     s = settings or get_settings()
@@ -191,6 +216,7 @@ def get_risk_summary(customer_id: str, *, settings: Settings | None = None,
     if cid is None:
         raise ToolInputError("customer_id is required")
     as_of = datetime.fromisoformat(s.data.as_of_date)
+    # Date windows relative to the data's 'today': last 30 days and last 12 months.
     d30 = (as_of - timedelta(days=29)).date().isoformat()
     d365 = (as_of - timedelta(days=365)).date().isoformat()
 
@@ -217,6 +243,7 @@ def get_risk_summary(customer_id: str, *, settings: Settings | None = None,
             "ORDER BY added_at DESC", [cid, d30]).fetchall()
 
     profile = dict(c)
+    # PEP = politically exposed person (e.g. a senior public official), which raises AML risk.
     profile["pep"] = bool(profile["pep"])
     return {
         "as_of": s.data.as_of_date,

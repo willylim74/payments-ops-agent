@@ -1,5 +1,7 @@
 """Token usage to US$ cost, and the JSONL request log."""
 
+# In plain English: this file turns token counts into money, and writes one line per
+# question to a log file so every request's cost can be audited later.
 from __future__ import annotations
 
 import json
@@ -10,9 +12,12 @@ from typing import Any
 
 from .config import Settings, get_settings
 
+# A lock stops two requests that finish at the same moment from writing to the log file at once.
 _lock = threading.Lock()
 
 
+# Usage is a running tally for one question: how many tokens went in and out, how many were
+# read from the prompt cache (much cheaper), and the total cost in US$.
 @dataclass
 class Usage:
     input_tokens: int = 0
@@ -24,11 +29,14 @@ class Usage:
     by_model: dict[str, float] = field(default_factory=dict)
 
     @property
+    # Share of the prompt that was served from cache. Higher is cheaper: cached tokens cost
+    # about 1/20 of normal input tokens on the Sonnet model.
     def cache_hit_rate(self) -> float:
         """Share of prompt tokens served from cache."""
         total = self.input_tokens + self.cache_read_input_tokens + self.cache_creation_input_tokens
         return self.cache_read_input_tokens / total if total else 0.0
 
+    # Adds another call's usage to this tally (one question can make several API calls).
     def add(self, other: "Usage") -> None:
         self.input_tokens += other.input_tokens
         self.output_tokens += other.output_tokens
@@ -47,6 +55,8 @@ class Usage:
         return d
 
 
+# Works out the cost of one API reply from the token counts Anthropic sends back.
+# cost = tokens x price per million / 1,000,000, for each kind of token.
 def usage_from_response(model: str, usage: Any, settings: Settings | None = None) -> Usage:
     """Price one API response. `usage` is the SDK's response.usage object."""
     s = settings or get_settings()
@@ -58,6 +68,7 @@ def usage_from_response(model: str, usage: Any, settings: Settings | None = None
         calls=1,
     )
     price = s.prices.get(model)
+    # If the model is not in the price table, assume the most expensive price so costs are never under-reported.
     if price is None:  # unknown model (e.g. a fallback): price at the most expensive configured rate
         price = max(s.prices.values(), key=lambda p: p.output)
     cost = (u.input_tokens * price.input + u.output_tokens * price.output
@@ -68,6 +79,7 @@ def usage_from_response(model: str, usage: Any, settings: Settings | None = None
     return u
 
 
+# Appends one line of JSON (a structured text record) to logs/requests.jsonl.
 def log_request(record: dict[str, Any], settings: Settings | None = None) -> None:
     s = settings or get_settings()
     path = s.path(s.logging.request_log)

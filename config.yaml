@@ -1,10 +1,12 @@
 # Ops Copilot configuration. Every tunable lives here; code reads it via ops_copilot.config.
 
+# Which Claude model does which job. Change a name here to swap models; no code change needed.
 models:
   agent: claude-sonnet-5-5        # swap to claude-opus-5-5 for the Opus run
   guard: claude-haiku-5-5         # cheap in-scope check before the agent runs
   judge: claude-sonnet-5-5        # eval judge
 
+# How the main agent behaves.
 agent:
   effort: medium                  # output_config.effort; thinking bills as output tokens
   max_tokens: 8000
@@ -13,11 +15,13 @@ agent:
   prompt_cache: true              # cache_control on tools + system prompt
   system_prompt_path: prompts/system.md
 
+# The cheap screening check that runs before the agent.
 guard:
   enabled: true
   effort: low
   max_tokens: 1000
 
+# Where the data lives and how the synthetic data set is generated.
 data:
   db_path: data/ops.db
   docs_dir: data/docs
@@ -28,6 +32,7 @@ data:
   n_transactions: 2000
   max_rows_returned: 25           # rows sent back to the model per query
 
+# Document search: which engine, which Pinecone index, and how documents are cut into chunks.
 retrieval:
   backend: pinecone               # pinecone | local (offline keyword fallback, no key needed)
   index_name: ops-copilot
@@ -43,6 +48,7 @@ retrieval:
   chunk_overlap: 50
 
 # US$ per 1M tokens. Cache write = 1.25x input (5-minute TTL).
+# Used only to calculate cost in the logs and eval; update if Anthropic's prices change.
 prices:
   claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_write: 2.50, cache_read: 0.10}
   claude-opus-5-5:   {input: 4.00, output: 20.00, cache_write: 5.00, cache_read: 0.20}

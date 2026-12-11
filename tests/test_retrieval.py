@@ -1,3 +1,4 @@
+# Tests for document chunking, offline and Pinecone search, and the cost arithmetic.
 from ops_copilot.cost import usage_from_response
 from ops_copilot.retrieval import Chunk, PineconeRetriever, chunk_markdown, load_corpus, search_docs
 
@@ -26,6 +27,7 @@ def test_search_docs_local():
     assert len(r["results"]) <= 5
 
 
+# A fake Pinecone index: checks we send plain text and read its results correctly, without a real account.
 def test_pinecone_retriever_maps_hits(test_config):
     hit = SimpleNamespace(id="travel-rule.md::0", score=0.81,
                           fields={"chunk_text": "S$1,500", "source": "travel-rule.md", "section": "Requirement", "page": 0})
@@ -43,6 +45,7 @@ def test_pinecone_retriever_maps_hits(test_config):
     assert calls[0]["inputs"] == {"text": "travel rule"}  # text in: Pinecone embeds the query
 
 
+# 1M input tokens ($2) + 0.1M output ($1) + 1M cached ($0.10) should cost exactly $3.10.
 def test_cost_math(test_config):
     u = usage_from_response("claude-sonnet-5-5", SimpleNamespace(
         input_tokens=1_000_000, output_tokens=100_000, cache_read_input_tokens=1_000_000,

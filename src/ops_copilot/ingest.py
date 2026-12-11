@@ -5,6 +5,8 @@ The index embeds records itself with llama-text-embed-v2: we send raw text only.
 Usage: python -m ops_copilot.ingest [--reset]
 """
 
+# In plain English: run this once to load the documents into Pinecone. It cuts the
+# documents into chunks and uploads them; Pinecone creates the searchable index.
 from __future__ import annotations
 
 import argparse
@@ -15,9 +17,11 @@ from collections import Counter
 from .config import get_settings
 from .retrieval import Chunk, load_corpus
 
+# Pinecone accepts at most 96 records per upload, so we upload in batches.
 BATCH = 96  # Pinecone's per-request limit for records with integrated embedding
 
 
+# The format Pinecone expects for one chunk: an id, the text, and labels (file, section, page).
 def to_record(c: Chunk, text_field: str) -> dict:
     return {"_id": c.id, text_field: c.text, "source": c.source, "section": c.section, "page": c.page}
 
@@ -43,6 +47,7 @@ def main() -> None:
         raise SystemExit("PINECONE_API_KEY is not set. Copy .env.example to .env and fill it in.")
     pc = Pinecone(api_key=api_key)
 
+    # First run only: create the index and tell Pinecone which embedding model to use.
     if not pc.has_index(r.index_name):
         print(f"Creating integrated index '{r.index_name}' ({r.embed_model}, {r.cloud} {r.region})...")
         pc.create_index_for_model(
@@ -51,6 +56,7 @@ def main() -> None:
         )
     index = pc.Index(name=r.index_name)
 
+    # Upload each collection (procedures, MAS) into its own namespace. --reset wipes old copies first.
     for ns in by_ns:
         if args.reset:
             try:
