@@ -1,4 +1,4 @@
-"""FastAPI service: POST /ask and GET /health.
+"""FastAPI service: POST /ask, POST /events/flagged-withdrawal and GET /health.
 
 Run: uvicorn ops_copilot.api:app --reload  (or `make serve`)
 """
@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from . import triage
 from .agent import Agent
 from .config import get_settings
 
@@ -78,3 +79,31 @@ def ask(req: AskRequest, agent: Agent = Depends(get_agent)) -> dict[str, Any]:
     except Exception as e:  # surface API/auth errors as 502 rather than a bare 500
         raise HTTPException(status_code=502, detail=f"{type(e).__name__}: {e}") from e
     return result.to_dict()
+
+
+# An event from a monitoring system (or n8n): a withdrawal was flagged and held.
+class FlaggedWithdrawal(BaseModel):
+    txn_id: str = Field(..., pattern=r"^\s*[WwDdTt]-\d{4}\s*$", examples=["W-1042"])
+    explain: bool = Field(True, description="Ask the agent to explain the hold. False skips the Claude call (free).")
+
+
+# Triage one held withdrawal. The route comes from fixed rules over the database (see triage.py),
+# so automation can branch on it safely; the agent adds the explanation and next steps with citations.
+@app.post("/events/flagged-withdrawal")
+def flagged_withdrawal(event: FlaggedWithdrawal, agent: Agent = Depends(get_agent)) -> dict[str, Any]:
+    txn_id = event.txn_id.strip().upper()
+    try:
+        out = triage.route(txn_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    out.update(answer=None, citations=[], cost_usd=0.0, request_id=None)
+    if event.explain:
+        try:
+            result = agent.ask(f"Why is {txn_id} on hold, and what should ops do next?").to_dict()
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"{type(e).__name__}: {e}") from e
+        out.update(answer=result["answer"], citations=result["citations"],
+                   cost_usd=result["cost_usd"], request_id=result["request_id"])
+    return out

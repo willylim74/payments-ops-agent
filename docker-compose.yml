@@ -1,0 +1,52 @@
+# Payments Ops Copilot: API + chat page + n8n automation in one command.
+#   docker compose up --build        then open http://localhost:8501 (chat) and http://localhost:5678 (n8n)
+#   ./scripts/flag_withdrawal.sh W-1042   sends a flagged-withdrawal event to the n8n webhook
+services:
+  api:
+    build: .
+    env_file: .env                       # ANTHROPIC_API_KEY, PINECONE_API_KEY
+    ports: ["8000:8000"]
+    volumes:
+      - ./data/mas:/app/data/mas:ro      # MAS PDFs, if downloaded
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ui:
+    build: .
+    command: ["python", "-m", "streamlit", "run", "ui/app.py", "--server.address", "0.0.0.0",
+              "--server.port", "8501", "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+    environment:
+      OPS_COPILOT_API_URL: http://api:8000
+    ports: ["8501:8501"]
+    depends_on:
+      api: {condition: service_healthy}
+
+  n8n:
+    image: n8nio/n8n:3.5.6
+    ports: ["5678:5678"]
+    environment:
+      GENERIC_TIMEZONE: Asia/Singapore
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      TZ: Asia/Singapore
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"    # the workflow reads the Slack URLs below with $env
+      N8N_SSRF_ALLOWED_HOSTNAMES: api          # allow calls to the api container on the private network
+      OPS_COPILOT_API_URL: http://api:8000
+      SLACK_WEBHOOK_COMPLIANCE: ${SLACK_WEBHOOK_COMPLIANCE:-}
+      SLACK_WEBHOOK_OPS: ${SLACK_WEBHOOK_OPS:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+    # Import and publish the triage workflow on every start, so the webhook is live immediately.
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["n8n import:workflow --input=/workflows/flagged-withdrawal.json && n8n publish:workflow --id=OpsCopilotTriage && exec n8n start"]
+    depends_on:
+      api: {condition: service_healthy}
+
+volumes:
+  n8n_data:

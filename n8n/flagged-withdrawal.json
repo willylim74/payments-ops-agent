@@ -1,0 +1,321 @@
+{
+  "id": "OpsCopilotTriage",
+  "name": "Payments Ops Copilot: flagged withdrawal triage",
+  "active": false,
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Flagged withdrawal",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6c1b7d2e-0f5a-4c43-9d7e-ops-copilot-01",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "flagged-withdrawal",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "a2",
+      "name": "Triage with Ops Copilot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OPS_COPILOT_API_URL || 'http://api:8000' }}/events/flagged-withdrawal",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ txn_id: $json.body.txn_id, explain: $json.body.explain ?? true }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "a3",
+      "name": "Escalate to Compliance?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.escalate_to_compliance }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a4",
+      "name": "Compliance alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "slack_url",
+              "type": "string",
+              "value": "={{ $env.SLACK_WEBHOOK_COMPLIANCE || '' }}"
+            },
+            {
+              "id": "s2",
+              "name": "channel",
+              "type": "string",
+              "value": "compliance"
+            },
+            {
+              "id": "s3",
+              "name": "message",
+              "type": "string",
+              "value": "=:rotating_light: Compliance L2: *{{ $json.txn_id }}* ({{ $json.customer_id }}, S${{ $json.amount_sgd.toLocaleString('en-SG', { minimumFractionDigits: 2 }) }} {{ $json.asset }})\nRoute: *{{ $json.route }}*\nWhy: {{ $json.route_reasons.join(' ') }}\nHolds: {{ $json.hold_reasons.join(', ') }} | Flags: {{ $json.flags.join(', ') }}\n\n{{ $json.answer || '(no explanation requested)' }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a5",
+      "name": "Ops queue alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        400
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s4",
+              "name": "slack_url",
+              "type": "string",
+              "value": "={{ $env.SLACK_WEBHOOK_OPS || '' }}"
+            },
+            {
+              "id": "s5",
+              "name": "channel",
+              "type": "string",
+              "value": "ops"
+            },
+            {
+              "id": "s6",
+              "name": "message",
+              "type": "string",
+              "value": "=:inbox_tray: Payments Ops L1: *{{ $json.txn_id }}* ({{ $json.customer_id }}, S${{ $json.amount_sgd.toLocaleString('en-SG', { minimumFractionDigits: 2 }) }} {{ $json.asset }})\nRoute: *{{ $json.route }}*\nWhy: {{ $json.route_reasons.join(' ') }}\nHolds: {{ $json.hold_reasons.join(', ') }} | Flags: {{ $json.flags.join(', ') }}\n\n{{ $json.answer || '(no explanation requested)' }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a6",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        300
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slack_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.message }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "a7",
+      "name": "Email fallback (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        420
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "sendTo": "={{ $env.ALERT_EMAIL || 'ops-alerts@example.com' }}",
+        "subject": "=[{{ $json.route }}] {{ $json.txn_id }} needs review",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {}
+      },
+      "disabled": true,
+      "notes": "Disabled until a Gmail credential is added in n8n (Credentials > Gmail OAuth2). Then enable this node and publish.",
+      "notesInFlow": true
+    },
+    {
+      "id": "a8",
+      "name": "Reply: sent to Slack",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "options": {},
+        "responseBody": "={{ { delivered_via: 'slack', triage: $('Triage with Ops Copilot').item.json } }}"
+      }
+    },
+    {
+      "id": "a9",
+      "name": "Reply: fallback",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1320,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "options": {},
+        "responseBody": "={{ { delivered_via: $('Email fallback (Gmail)').isExecuted && !$json.error && $json.id ? 'gmail' : 'none (Slack failed or not configured; Gmail fallback disabled)', triage: $('Triage with Ops Copilot').item.json } }}"
+      }
+    }
+  ],
+  "connections": {
+    "Flagged withdrawal": {
+      "main": [
+        [
+          {
+            "node": "Triage with Ops Copilot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage with Ops Copilot": {
+      "main": [
+        [
+          {
+            "node": "Escalate to Compliance?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate to Compliance?": {
+      "main": [
+        [
+          {
+            "node": "Compliance alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ops queue alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compliance alert": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ops queue alert": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack": {
+      "main": [
+        [
+          {
+            "node": "Reply: sent to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email fallback (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email fallback (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Reply: fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
