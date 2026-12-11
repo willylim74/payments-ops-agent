@@ -55,6 +55,7 @@ python -m pip install -e ".[dev]"
 Copy-Item .env.example .env; notepad .env   # paste both keys, save
 python -m pytest -q
 python -m ops_copilot.generate_data
+python -m ops_copilot.fetch_mas          # optional: 3 public MAS PDFs into data/mas/
 python -m ops_copilot.ingest --reset
 python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
 python eval\run_eval.py
@@ -86,7 +87,7 @@ Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's
 | W-1205 / C-0205 | PEP sending USDC to an unhosted wallet without travel-rule data |
 | W-1043 / C-0042 | Dormant account reactivated (TM-08), cleared after a call-back |
 
-- `data/mas/`: drop public MAS guideline PDFs here and re-run `make index`; they go to the `mas` namespace with page-level citations.
+- `data/mas/`: public MAS guidance PDFs, fetched with `python -m ops_copilot.fetch_mas` (or `make mas`): MAS Notice PSN02 (AML/CFT for payment service providers, incl. the DPT travel rule), its Guidelines, and the information paper on AML/CFT supervisory expectations for DPT service providers. They are not committed. Re-run `make index` afterwards; they go to the `mas` namespace with page-level citations. Any other MAS PDF dropped in the folder is picked up too.
 
 ## Evaluation
 

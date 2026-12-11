@@ -12,3 +12,4 @@ __pycache__/
 data/ops.db
 logs/
 eval/results/
+data/mas/*.pdf
