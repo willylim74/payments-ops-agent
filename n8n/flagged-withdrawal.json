@@ -149,12 +149,48 @@
       }
     },
     {
+      "id": "a10",
+      "name": "Channel configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.slack_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "notes": "No channel set: the result stays in the n8n run and the webhook reply. Swap 'Post to Slack' for Discord, Telegram, Teams or Gmail.",
+      "notesInFlow": true
+    },
+    {
       "id": "a6",
       "name": "Post to Slack",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        880,
+        1100,
         300
       ],
       "onError": "continueErrorOutput",
@@ -175,7 +211,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1100,
+        1320,
         420
       ],
       "onError": "continueRegularOutput",
@@ -196,7 +232,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        1100,
+        1320,
         200
       ],
       "parameters": {
@@ -211,13 +247,28 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        1320,
+        1540,
         420
       ],
       "parameters": {
         "respondWith": "json",
         "options": {},
-        "responseBody": "={{ { delivered_via: $('Email fallback (Gmail)').isExecuted && !$json.error && $json.id ? 'gmail' : 'none (Slack failed or not configured; Gmail fallback disabled)', triage: $('Triage with Ops Copilot').item.json } }}"
+        "responseBody": "={{ { delivered_via: 'none (Slack failed; Gmail fallback disabled)', triage: $('Triage with Ops Copilot').item.json } }}"
+      }
+    },
+    {
+      "id": "a11",
+      "name": "Reply: no channel",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        520
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "options": {},
+        "responseBody": "={{ { delivered_via: 'n8n only (no channel configured)', message: $json.message, triage: $('Triage with Ops Copilot').item.json } }}"
       }
     }
   ],
@@ -266,7 +317,7 @@
       "main": [
         [
           {
-            "node": "Post to Slack",
+            "node": "Channel configured?",
             "type": "main",
             "index": 0
           }
@@ -277,7 +328,7 @@
       "main": [
         [
           {
-            "node": "Post to Slack",
+            "node": "Channel configured?",
             "type": "main",
             "index": 0
           }
@@ -307,6 +358,24 @@
         [
           {
             "node": "Reply: fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channel configured?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: no channel",
             "type": "main",
             "index": 0
           }

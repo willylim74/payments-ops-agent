@@ -226,7 +226,7 @@ src/ops_copilot/
   demo.py                starts the API and the chat page together (run.sh calls it)
   ui_client.py           HTTP client for the chat page
 ui/app.py                Streamlit chat page
-n8n/flagged-withdrawal.json   n8n workflow: webhook -> triage -> Slack (Gmail fallback)
+n8n/flagged-withdrawal.json   n8n workflow: webhook -> triage -> route -> alert (any channel)
 docker-compose.yml       API + chat page + n8n
 scripts/flag_withdrawal.sh    sends a test event to the n8n webhook
 eval/questions.yaml      25 questions with expected sources, tools, reference answers
@@ -236,17 +236,19 @@ tests/                   pytest with a mocked Anthropic client
 
 ## Automation with n8n
 
-A monitoring system holds a withdrawal and calls a webhook. n8n asks the API to triage it, decides where it goes, and posts the result to Slack.
+A monitoring system holds a withdrawal and calls a webhook. n8n asks the API to triage it, decides where it goes, and sends the alert to the right team. No messaging account is needed for the demo: the alert shows in the n8n run view and in the webhook reply.
 
 ```mermaid
 flowchart LR
     M[Monitoring system<br/>holds a withdrawal] -->|POST webhook| W[n8n: Flagged withdrawal]
     W -->|POST /events/flagged-withdrawal| API[Payments Ops Copilot API]
     API -->|route + reasons + agent answer| C{Escalate to<br/>Compliance?}
-    C -->|yes| SC[Slack: compliance channel]
-    C -->|no| SO[Slack: ops queue]
-    SC -.->|Slack fails| GM[Gmail fallback<br/>off until a credential is added]
-    SO -.->|Slack fails| GM
+    C -->|yes| SC[Compliance alert]
+    C -->|no| SO[Ops queue alert]
+    SC --> CH{Channel<br/>configured?}
+    SO --> CH
+    CH -->|no: demo default| R[Reply + n8n run view]
+    CH -->|yes| SL[Slack, Discord, Teams,<br/>Telegram or email]
 ```
 
 **Who decides the route.** `POST /events/flagged-withdrawal` (`src/ops_copilot/triage.py`) applies the escalation rules from the procedures in plain code: a sanctions hit, two or more open high-severity flags on the customer, or an already escalated flag go to Compliance L2; an overdue KYC refresh goes to the KYC team; everything else goes to Payments Ops L1. The agent then writes the explanation and next steps with citations. n8n branches on the `escalate_to_compliance` field, never on the wording of an answer, so the automation is repeatable and testable.
@@ -263,16 +265,20 @@ docker compose up --build
 
 `docker compose up` starts three containers: the API on http://localhost:8000, the chat page on http://localhost:8501 and n8n on http://localhost:5678. n8n imports and publishes `n8n/flagged-withdrawal.json` on every start, so the webhook works straight away. Open n8n once to create the local owner account, then see each run under Executions.
 
-The webhook replies with the triage and how it was delivered. Without Slack set up, it still triages and replies, with `delivered_via` saying nothing was sent.
+The webhook replies with the triage, the alert text and `delivered_via: "n8n only (no channel configured)"`. Open n8n, then Executions, to see each step of the run.
 
-**Slack (optional).** Create two Slack incoming webhooks and add them to `.env` next to the API keys, then restart n8n:
+### Sending alerts to a real channel
 
-```
-SLACK_WEBHOOK_COMPLIANCE=https://hooks.slack.com/services/...
-SLACK_WEBHOOK_OPS=https://hooks.slack.com/services/...
-```
+The workflow ends in an ordinary HTTP call, so the alert can go anywhere by swapping or adding the last node:
 
-**Gmail fallback (optional).** In n8n, add a Gmail OAuth2 credential, open the workflow, enable the "Email fallback (Gmail)" node, select the credential and publish. Set `ALERT_EMAIL` in `.env` to the address that should receive it.
+| Channel | What to change |
+| --- | --- |
+| Slack | Put two incoming-webhook URLs in `.env` as `SLACK_WEBHOOK_COMPLIANCE` and `SLACK_WEBHOOK_OPS`; the workflow uses them as they are |
+| Microsoft Teams, Discord | Use their incoming-webhook URLs in the same two variables, and change the body of "Post to Slack" to their message format |
+| Telegram, Gmail, Outlook | Replace "Post to Slack" with n8n's Telegram, Gmail or Microsoft Outlook node and add the credential in n8n |
+| Ticketing (Jira, ServiceNow) | Replace it with the matching n8n node to open a case for the team instead of a chat message |
+
+A disabled "Email fallback (Gmail)" node already sits on the failure path: add a Gmail credential in n8n, enable the node, set `ALERT_EMAIL` in `.env` and publish.
 
 ## Why the agent is in Python, not n8n
 
