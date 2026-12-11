@@ -2,11 +2,12 @@
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
 
-.PHONY: help setup data index serve test eval eval-retrieval ask clean
+.PHONY: help setup data mas index serve test eval eval-retrieval ask clean
 
 help:
 	@echo "make setup           create .venv and install (with dev extras)"
 	@echo "make data            generate the synthetic SQLite data set (data/ops.db)"
+	@echo "make mas             download the public MAS guidance PDFs into data/mas/"
 	@echo "make index           chunk the docs and upsert them to the Pinecone integrated index"
 	@echo "make serve           run the API on http://localhost:8000 (docs at /docs)"
 	@echo "make test            run pytest (Claude is mocked: costs nothing)"
@@ -22,6 +23,9 @@ setup:
 
 data:
 	$(PY) -m ops_copilot.generate_data
+
+mas:
+	$(PY) -m ops_copilot.fetch_mas
 
 index:
 	$(PY) -m ops_copilot.ingest --reset
