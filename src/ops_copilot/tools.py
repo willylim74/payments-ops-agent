@@ -5,6 +5,9 @@ filters are expressed as required-but-nullable fields, which strict mode require
 Values are validated again in db.py / retrieval.py before anything runs.
 """
 
+# In plain English: this file is the menu of actions the AI may take. Each entry has a name,
+# a description the AI reads to decide when to use it, and a strict form (schema) for its inputs.
+# The bottom of the file connects each menu item to the Python function that actually runs it.
 from __future__ import annotations
 
 import json
@@ -13,6 +16,7 @@ from typing import Any, Callable
 from . import db, retrieval
 
 
+# Helpers: 'nullable' means the AI may leave this field empty (None) when it does not need it.
 def _nullable(schema: dict) -> dict:
     return {"anyOf": [schema, {"type": "null"}]}
 
@@ -21,6 +25,7 @@ def _nullable_enum(values: tuple[str, ...], description: str) -> dict:
     return {**_nullable({"type": "string", "enum": list(values)}), "description": description}
 
 
+# Tool 1: search the written procedures, like a smart search box over the policy manual.
 SEARCH_DOCS = {
     "name": "search_docs",
     "description": (
@@ -29,6 +34,7 @@ SEARCH_DOCS = {
         "escalation paths, fees, timelines or what ops should do next. Returns up to 5 passages, each with "
         "a `citation` like 'withdrawal-holds.md § Release' that you must cite."
     ),
+    # strict = the API guarantees the AI's inputs exactly match this form, no extra or missing fields.
     "strict": True,
     "input_schema": {
         "type": "object",
@@ -43,6 +49,7 @@ SEARCH_DOCS = {
     },
 }
 
+# Tool 2: look up or count transactions using the fixed filters defined in db.py.
 QUERY_TRANSACTIONS = {
     "name": "query_transactions",
     "description": (
@@ -78,6 +85,7 @@ QUERY_TRANSACTIONS = {
     },
 }
 
+# Tool 3: a one-call summary of a single customer's risk.
 GET_RISK_SUMMARY = {
     "name": "get_risk_summary",
     "description": (
@@ -95,8 +103,11 @@ GET_RISK_SUMMARY = {
     },
 }
 
+# The list sent to Claude with every request. Its order and text never change, so Anthropic
+# can cache it and charge much less for it on repeat requests.
 TOOLS: list[dict] = [SEARCH_DOCS, QUERY_TRANSACTIONS, GET_RISK_SUMMARY]  # order is fixed: it is part of the cache prefix
 
+# Maps each tool name to the Python function that does the work.
 HANDLERS: dict[str, Callable[..., dict]] = {
     "search_docs": lambda **kw: retrieval.search_docs(**kw),
     "query_transactions": lambda **kw: db.query_transactions(**kw),
@@ -104,6 +115,8 @@ HANDLERS: dict[str, Callable[..., dict]] = {
 }
 
 
+# Runs one tool the AI asked for. Any problem (bad input, unknown tool, crash) becomes an error
+# message for the AI instead of crashing the whole program, so it can try again or explain.
 def run_tool(name: str, tool_input: dict[str, Any]) -> tuple[str, bool, dict | None]:
     """Run a tool. Returns (content for the tool_result, is_error, parsed result or None)."""
     handler = HANDLERS.get(name)

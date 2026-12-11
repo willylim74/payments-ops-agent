@@ -1,3 +1,4 @@
+# Tests for the database tools: correct answers, input checks, and that nothing can be changed.
 import sqlite3
 
 import pytest
@@ -38,6 +39,7 @@ def test_rows_are_capped(test_config):
     assert r["truncated"] is True
 
 
+# Each line below is a different attack attempt; every one must be rejected.
 @pytest.mark.parametrize("kwargs", [
     {"customer_id": "C-0311' OR '1'='1"},
     {"customer_id": "C-0311; DROP TABLE transactions;--"},
@@ -59,6 +61,7 @@ def test_tables_survive_injection_attempts():
     assert query_transactions()["count"] == 2000
 
 
+# Even with direct access, the connection must refuse to delete or create anything.
 def test_connection_is_read_only():
     with db.connect() as con:
         with pytest.raises(sqlite3.OperationalError):

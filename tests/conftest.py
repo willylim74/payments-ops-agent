@@ -1,5 +1,7 @@
 """Test fixtures. Tests never touch the network: Claude is mocked and retrieval uses the local backend."""
 
+# In plain English: shared setup for all tests. Tests never touch the internet: Claude is
+# replaced by a fake that returns pre-written replies, and search runs offline.
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,6 +13,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Before any test runs: write a test copy of config.yaml pointing at a temporary folder,
+# switch search to offline mode, and build a fresh test database there.
 @pytest.fixture(scope="session", autouse=True)
 def test_config(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("ops")
@@ -37,6 +41,7 @@ def test_config(tmp_path_factory):
 
 # ---- a minimal fake of the Anthropic client -------------------------------------------------
 
+# Helpers that build pretend Claude replies: a text answer, a tool request, a full response.
 def text_block(text: str):
     return SimpleNamespace(type="text", text=text)
 
@@ -54,6 +59,8 @@ def response(content, stop_reason="end_turn", model="claude-sonnet-5-5", input_t
     )
 
 
+# The fake Claude. Each test gives it a script of replies. Every time the agent 'calls Claude',
+# the fake records exactly what was sent and hands back the next scripted reply.
 class FakeMessages:
     def __init__(self, responses):
         self.responses = list(responses)
@@ -69,6 +76,7 @@ class FakeMessages:
         return r(kwargs) if callable(r) else r
 
 
+# Looks like the real Anthropic client from the agent's point of view.
 class FakeClient:
     """`messages` serves the guard; `beta.messages` serves the agent (refusal fallback is on by default)."""
 
@@ -77,6 +85,7 @@ class FakeClient:
         self.beta = SimpleNamespace(messages=FakeMessages(agent_responses))
 
 
+# A pre-written reply from the screening model saying the question is allowed.
 def guard_ok(category: str = "ops"):
     return response([text_block(f'{{"category": "{category}", "reason": "test"}}')],
                     model="claude-haiku-5-5", input_tokens=150, output_tokens=20)

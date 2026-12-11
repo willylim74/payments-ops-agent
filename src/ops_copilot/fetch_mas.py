@@ -9,6 +9,7 @@ A response that is not a real PDF (for example an HTML maintenance or block page
 rejected and nothing is written, so ingest never sees a fake ".pdf".
 """
 
+# In plain English: downloads three public MAS regulation PDFs and checks each one really is a PDF.
 from __future__ import annotations
 
 import argparse
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from ops_copilot.config import get_settings
 
+# File name to save as -> web address on the MAS website.
 MAS_PDFS: dict[str, str] = {
     # Notice PSN02: AML/CFT for payment service providers (incl. DPT travel rule), as amended 30 Jun 2025
     "mas-notice-psn02.pdf":
@@ -37,6 +39,7 @@ class NotAPdfError(RuntimeError):
     pass
 
 
+# Every real PDF starts with the bytes '%PDF-'. Anything else (e.g. an error web page) is rejected.
 def check_pdf(data: bytes, url: str) -> None:
     if not data.startswith(b"%PDF-"):
         head = data[:200].decode("utf-8", errors="replace").lower()
@@ -51,6 +54,7 @@ def fetch(url: str, timeout: float = 60.0) -> bytes:
         return resp.read()
 
 
+# Downloads each file, skips ones already present, and counts failures without stopping early.
 def download_all(dest: Path, force: bool = False) -> int:
     dest.mkdir(parents=True, exist_ok=True)
     failures = 0

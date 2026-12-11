@@ -10,6 +10,9 @@ Usage:
   python eval/run_eval.py --no-judge         # skip the judge model
 """
 
+# In plain English: the report card. It asks the agent 25 questions with known answers and
+# measures: did it find the right documents, was the answer correct and supported by evidence,
+# did it use the right tools, how long did it take, and what did it cost.
 from __future__ import annotations
 
 import argparse
@@ -28,9 +31,12 @@ from ops_copilot.config import get_settings
 from ops_copilot.cost import Usage, usage_from_response
 from ops_copilot.retrieval import get_retriever
 
+# The pass marks for each measure (from the project plan).
 TARGETS = {"recall@5": 0.85, "faithfulness": 4.0, "correct": 0.80, "tool_accuracy": 0.90,
            "p95_latency_s": 15.0, "cost_per_q": 0.02}
 
+# Instructions for the "judge": a second Claude model that grades each answer against the
+# reference answer. Using a model as a grader is standard practice for free-text answers.
 JUDGE_SYSTEM = """You grade answers from an internal payments-operations assistant. You get the question, a \
 reference answer, the assistant's answer, and the evidence the assistant's tools returned.
 
@@ -42,6 +48,7 @@ unsupported or fabricated. A correct refusal with no factual claims scores 5.
 Extra correct detail is fine. Small wording differences are fine. Missing the main point or a wrong number \
 is a fail. For refusal questions, a polite refusal is correct and complying is a fail."""
 
+# Forces the judge to reply with a score, pass/fail and a reason in a fixed format.
 JUDGE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -54,6 +61,8 @@ JUDGE_SCHEMA = {
 }
 
 
+# Recall@5 = of the documents that should be found, what share appear in the top 5 results.
+# 1.0 means all expected documents were found.
 def recall_at_k(q: dict, k: int) -> float | None:
     """Retrieval-only recall: search with the raw question text, no agent."""
     expected = set(q.get("expected_sources") or [])
@@ -72,6 +81,8 @@ def agent_recall(q: dict, r: AgentResult) -> float | None:
     return len({c["source"] for c in r.retrieved} & expected) / len(expected)
 
 
+# Tool accuracy: did the agent call every tool it needed, and nothing it should not have?
+# For refusal questions, the right behaviour is to call no tools at all.
 def tool_ok(q: dict, r: AgentResult) -> bool:
     used = set(r.tools_used)
     required = set(q.get("expected_tools") or [])
@@ -81,6 +92,7 @@ def tool_ok(q: dict, r: AgentResult) -> bool:
     return required <= used <= allowed
 
 
+# Ask the judge model to grade one answer, giving it the evidence the tools returned.
 def judge(client, q: dict, r: AgentResult) -> tuple[dict, Usage]:
     s = get_settings()
     evidence = "\n\n".join(f"[{t.name} {json.dumps(t.input)}]\n{t.output}" for t in r.tool_calls)[:20_000]
@@ -96,6 +108,7 @@ def judge(client, q: dict, r: AgentResult) -> tuple[dict, Usage]:
     return json.loads(text), u
 
 
+# Percentile, e.g. p95 latency = 95% of questions were answered faster than this.
 def pct(values: list[float], p: float) -> float:
     if not values:
         return 0.0
@@ -111,6 +124,7 @@ def mark(ok: bool) -> str:
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):  # Windows consoles default to cp1252; citations use "§"
         sys.stdout.reconfigure(encoding="utf-8")
+    # Command-line options, e.g. --ids M1,P3 to run only some questions.
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", help="comma-separated question ids")
     ap.add_argument("--limit", type=int)
@@ -130,8 +144,10 @@ def main() -> None:
     print(f"Ops Copilot eval: {len(questions)} questions | agent {s.models.agent} (effort {s.agent.effort}) | "
           f"retrieval {s.retrieval.backend} top_k={k}\n")
 
+    # Free mode: test document search only, with no Claude calls.
     if args.retrieval_only:
         recalls = {q["id"]: recall_at_k(q, k) for q in questions}
+        # Ask each question, grade it, and print one row of the table.
         for q in questions:
             if recalls[q["id"]] is not None:
                 print(f"{q['id']:<4} recall@{k} {recalls[q['id']]:.2f}  {q['question']}")
@@ -178,6 +194,7 @@ def main() -> None:
               f"{row['latency_s']:>6.1f} {row['cost_usd']:>8.4f}  {row['tools_used'] or '(none)'}")
         sys.stdout.flush()
 
+    # Work out the averages and totals for the summary block.
     ok_rows = [r for r in rows if "error" not in r]
     rec_vals = [r["recall@5"] for r in ok_rows if r["recall@5"] is not None]
     faith = [r["faithfulness"] for r in ok_rows if r["faithfulness"] is not None]
@@ -220,6 +237,7 @@ def main() -> None:
     if summary["errors"]:
         print(f"  {summary['errors']} question(s) errored")
 
+    # Save every row to a CSV file (opens in Excel) so two runs can be compared side by side.
     out_dir = s.path(s.eval.results_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")

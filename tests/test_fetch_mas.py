@@ -1,3 +1,4 @@
+# Tests for the MAS download script: only genuine PDFs are saved, error pages are rejected.
 import pytest
 
 from ops_copilot import fetch_mas

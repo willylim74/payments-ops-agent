@@ -7,6 +7,9 @@ Two backends share one interface:
   needed; used by tests and as an offline fallback for the demo.
 """
 
+# In plain English: this file finds the most relevant passages in the procedure documents.
+# Documents are cut into small pieces ("chunks"); a search returns the best 5 chunks, each with a
+# citation saying which file and section it came from.
 from __future__ import annotations
 
 import math
@@ -20,9 +23,11 @@ from typing import Protocol
 
 from .config import Settings, get_settings
 
+# Which document collections can be searched: HDX procedures, MAS regulations, or both.
 SOURCE_SETS = ("procedures", "mas", "all")
 
 
+# One chunk: a short passage of text plus where it came from.
 @dataclass
 class Chunk:
     id: str
@@ -34,6 +39,7 @@ class Chunk:
     score: float = 0.0
 
     @property
+    # The label the AI must quote, e.g. 'withdrawal-holds.md § Release' (or a page number for PDFs).
     def citation(self) -> str:
         where = f"p.{self.page}" if self.page else self.section
         return f"{self.source} § {where}"
@@ -49,9 +55,12 @@ class Chunk:
 # Chunking (shared by ingest and the local backend)
 # ---------------------------------------------------------------------------
 
+# Chunk sizes are set in tokens; an English word is about 1.3 tokens, so 500 tokens is about 375 words.
 WORDS_PER_TOKEN = 0.75  # rough English average, good enough for sizing chunks
 
 
+# Cuts a long list of words into overlapping windows. The overlap means a sentence that falls
+# on a boundary still appears whole in at least one chunk.
 def _windows(words: list[str], size: int, overlap: int) -> list[list[str]]:
     if len(words) <= size:
         return [words]
@@ -64,6 +73,7 @@ def _windows(words: list[str], size: int, overlap: int) -> list[list[str]]:
     return out
 
 
+# Splits a procedure document at each '## ' heading, then into windows if a section is long.
 def chunk_markdown(source: str, text: str, chunk_tokens: int, overlap_tokens: int,
                    namespace: str = "procedures") -> list[Chunk]:
     """Split on `## ` headings, then into ~chunk_tokens windows. Each chunk is prefixed with the
@@ -89,6 +99,7 @@ def chunk_markdown(source: str, text: str, chunk_tokens: int, overlap_tokens: in
     return chunks
 
 
+# Splits a PDF page by page, so citations can point to a page number.
 def chunk_pdf(path: Path, chunk_tokens: int, overlap_tokens: int, namespace: str = "mas") -> list[Chunk]:
     from pypdf import PdfReader
 
@@ -107,6 +118,7 @@ def chunk_pdf(path: Path, chunk_tokens: int, overlap_tokens: int, namespace: str
     return chunks
 
 
+# Reads every procedure document (and any MAS PDFs) and returns all the chunks.
 def load_corpus(settings: Settings | None = None) -> list[Chunk]:
     s = settings or get_settings()
     r = s.retrieval
@@ -125,6 +137,7 @@ def load_corpus(settings: Settings | None = None) -> list[Chunk]:
 # Backends
 # ---------------------------------------------------------------------------
 
+# Any search engine used here must offer this one method: search(query, how many, which collection).
 class Retriever(Protocol):
     def search(self, query: str, top_k: int, source_set: str = "all") -> list[Chunk]: ...
 
@@ -136,6 +149,8 @@ def _tokens(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
+# Offline search engine using BM25, a classic keyword-ranking formula: chunks that contain
+# the query's rarer words, more often, rank higher. Free, needs no internet, used in tests.
 class LocalRetriever:
     """BM25 over the local corpus. Deterministic, free, offline."""
 
@@ -146,12 +161,14 @@ class LocalRetriever:
         self.tfs = [Counter(_tokens(c.text)) for c in chunks]
         self.lens = [sum(tf.values()) for tf in self.tfs]
         self.avg = (sum(self.lens) / len(self.lens)) if self.lens else 1.0
+        # idf = how rare each word is across all chunks; rare words count for more.
         df: Counter = Counter()
         for tf in self.tfs:
             df.update(tf.keys())
         n = len(chunks)
         self.idf = {t: math.log(1 + (n - d + 0.5) / (d + 0.5)) for t, d in df.items()}
 
+    # Score every chunk against the query and return the best ones.
     def search(self, query: str, top_k: int, source_set: str = "all") -> list[Chunk]:
         wanted = None if source_set == "all" else self.namespaces[source_set]
         q = _tokens(query)
@@ -174,6 +191,9 @@ class LocalRetriever:
         return out
 
 
+# Cloud search engine. Pinecone turns text into "embeddings" (lists of numbers that capture
+# meaning), so it finds passages that mean the same thing even with different words.
+# We send plain text; Pinecone does the embedding itself with the llama-text-embed-v2 model.
 class PineconeRetriever:
     """Text in, text out: Pinecone embeds the query with the index's hosted model."""
 
@@ -188,6 +208,7 @@ class PineconeRetriever:
             index = Pinecone(api_key=api_key).Index(name=self.s.retrieval.index_name)
         self.index = index
 
+    # Searches one collection (a Pinecone 'namespace') and converts the results into chunks.
     def _search_ns(self, namespace: str, query: str, top_k: int) -> list[Chunk]:
         r = self.s.retrieval
         resp = self.index.search(namespace=namespace, top_k=top_k, inputs={"text": query},
@@ -200,6 +221,7 @@ class PineconeRetriever:
                              namespace=namespace, score=float(hit.score)))
         return out
 
+    # Search one or both collections and keep the overall best results.
     def search(self, query: str, top_k: int, source_set: str = "all") -> list[Chunk]:
         ns = self.s.retrieval.namespaces
         targets = list(ns.values()) if source_set == "all" else [ns[source_set]]
@@ -211,6 +233,7 @@ class PineconeRetriever:
 
 
 @lru_cache(maxsize=1)
+# Picks the search engine named in config.yaml (pinecone or local).
 def get_retriever() -> Retriever:
     s = get_settings()
     if s.retrieval.backend == "local":
@@ -218,6 +241,7 @@ def get_retriever() -> Retriever:
     return PineconeRetriever(s)
 
 
+# The function behind the search_docs tool: checks the input, runs the search, returns citations.
 def search_docs(query: str, source_set: str | None = "all", *, retriever: Retriever | None = None,
                 settings: Settings | None = None) -> dict:
     from .db import ToolInputError
