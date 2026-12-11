@@ -3,7 +3,7 @@
 A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
 
 ```bash
-./run.sh     # sets up what is missing, then opens the chat page
+./run.sh     # starts the API, the chat page and n8n in Docker, then opens the chat page
 ```
 
 ## Architecture
@@ -53,7 +53,7 @@ sequenceDiagram
 
 ## Quick start
 
-Needs Python 3.11+, an Anthropic API key and a Pinecone API key (the free Starter plan is enough). On Windows, use Git Bash.
+Needs Docker Desktop (running), an Anthropic API key and a Pinecone API key (the free Starter plan is enough). On Windows, use Git Bash.
 
 ```bash
 git clone https://github.com/willylim74/payments-ops-agent.git
@@ -61,15 +61,18 @@ cd payments-ops-agent
 ./run.sh
 ```
 
-`run.sh` does every step that is still missing, then starts the demo:
+`run.sh` does every step that is still missing, numbered so you can see where it is:
 
-1. Creates `.venv` and installs the packages.
+1. Checks that Docker is installed and running.
 2. Creates `.env` and stops until you paste in `ANTHROPIC_API_KEY` and `PINECONE_API_KEY`. Run `./run.sh` again after saving it.
-3. Generates `data/ops.db`: 400 customers, 2,000 transactions and risk flags, seeded so every run is the same.
+3. Builds the app image (a few minutes the first time, seconds after that).
 4. Builds the Pinecone index once (the `ops-copilot` index in us-east-1, about 80 chunks).
-5. Starts the API and the chat page, and opens http://localhost:8501. Ctrl+C stops both.
+5. Starts three containers: the API, the chat page and n8n.
+6. Waits for each one, with a live counter, until the API, the chat page, n8n and its webhook are all ready. Then it prints the URLs, opens http://localhost:8501 and shows the API's requests as they happen. Ctrl+C stops everything.
 
-Later runs skip the finished steps and start in seconds. `./run.sh --fresh` rebuilds the data and the index. If Windows says permission denied, use `bash run.sh`.
+The demo data (400 customers, 2,000 transactions and risk flags) is generated inside the API container, seeded so every run is the same. Later runs skip the finished steps. `./run.sh --fresh` rebuilds the image and the index. If Windows says permission denied, use `bash run.sh`.
+
+No Docker? `./run.sh --local` runs the API and the chat page from a Python venv instead (Python 3.11+, no n8n).
 
 No Pinecone key, or no network on the day? Set `retrieval.backend: local` in `config.yaml`: the same chunks are searched with an in-memory BM25 index, and nothing else changes.
 
@@ -111,6 +114,8 @@ python -m ops_copilot.demo                  # API + chat page together; Ctrl+C s
 ## Chat page
 
 `./run.sh` (or `python -m ops_copilot.demo`) opens a Streamlit page at http://localhost:8501 that calls `POST /ask`. Under each answer it shows latency, tool rounds, model, tokens, cache-hit rate and US$ cost, with the citations and tool calls (and their inputs) in expandable sections. The sidebar shows API health, offers example questions from `config.yaml` and keeps a running cost for the session.
+
+**Automation (n8n) panel.** When n8n is running (`./run.sh`), the sidebar lists the withdrawals on hold. Pick one and click **Flag to n8n**: the page sends the same event the monitoring system would to the n8n webhook, and the result appears in the chat: the route and why, the alert n8n built, the agent's explanation with citations, and a link that opens that exact run in n8n. Untick "Ask the agent to explain" for a free, routing-only run.
 
 The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_copilot/ui_client.py`), and `tests/test_ui.py` checks it against the real FastAPI app. To show the page without the API, turn on **Use mock backend** in the sidebar (or `ui.use_mock_backend: true`); every mock answer starts with `[MOCK]`.
 
@@ -208,7 +213,7 @@ Still open: P3 leaves out the unhosted-wallet ownership proof, and p95 latency i
 ## Repo layout
 
 ```
-run.sh                   cold start: venv, packages, .env check, data, index, then the demo
+run.sh                   one command: Docker check, .env check, image, index, then API + chat page + n8n (--local: venv, no n8n)
 config.yaml              models, effort, top_k, chunking, index, prices
 prompts/system.md        system prompt (cached prefix)
 src/ops_copilot/
@@ -221,10 +226,11 @@ src/ops_copilot/
   tools.py               strict JSON schemas + dispatch
   agent.py               guard + Claude Messages API tool loop
   cost.py                usage -> US$, JSONL request log
-  api.py                 FastAPI: POST /ask, POST /events/flagged-withdrawal, GET /health
+  api.py                 FastAPI: POST /ask, POST /events/flagged-withdrawal, GET /events/held-withdrawals, GET /health
   cli.py                 one question from the terminal
-  demo.py                starts the API and the chat page together (run.sh calls it)
+  demo.py                starts the API and the chat page together (run.sh --local calls it)
   ui_client.py           HTTP client for the chat page
+  n8n_client.py          HTTP client for the chat page's "Flag to n8n" panel
 ui/app.py                Streamlit chat page
 n8n/flagged-withdrawal.json   n8n workflow: webhook -> triage -> route -> alert (any channel)
 docker-compose.yml       API + chat page + n8n
@@ -255,15 +261,14 @@ flowchart LR
 
 ### Run it
 
-Needs Docker Desktop. Put both API keys in `.env` first (`./run.sh` creates it).
+`./run.sh` starts n8n with everything else. Then click **Flag to n8n** in the chat page's sidebar, or send the event from a terminal:
 
 ```bash
-docker compose up --build
 ./scripts/flag_withdrawal.sh W-1042          # full triage, about US$0.05
 ./scripts/flag_withdrawal.sh W-1088 --free   # routing only, no Claude call
 ```
 
-`docker compose up` starts three containers: the API on http://localhost:8000, the chat page on http://localhost:8501 and n8n on http://localhost:5678. n8n imports and publishes `n8n/flagged-withdrawal.json` on every start, so the webhook works straight away. Open n8n once to create the local owner account, then see each run under Executions.
+`./run.sh` (or `docker compose up --build`) starts three containers: the API on http://localhost:8000, the chat page on http://localhost:8501 and n8n on http://localhost:5678. n8n imports and publishes `n8n/flagged-withdrawal.json` on every start, so the webhook works straight away. Open n8n once to create the local owner account, then see each run under Executions.
 
 The webhook replies with the triage, the alert text and `delivered_via: "n8n only (no channel configured)"`. Open n8n, then Executions, to see each step of the run.
 

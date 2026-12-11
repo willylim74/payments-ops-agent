@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from . import triage
+from . import db, triage
 from .agent import Agent
 from .config import get_settings
 
@@ -85,6 +85,21 @@ def ask(req: AskRequest, agent: Agent = Depends(get_agent)) -> dict[str, Any]:
 class FlaggedWithdrawal(BaseModel):
     txn_id: str = Field(..., pattern=r"^\s*[WwDdTt]-\d{4}\s*$", examples=["W-1042"])
     explain: bool = Field(True, description="Ask the agent to explain the hold. False skips the Claude call (free).")
+
+
+# The withdrawals currently on hold, each with the route the triage rules would pick. The chat
+# page uses this to fill its "Flag to n8n" list; it reads the database only, so it costs nothing.
+@app.get("/events/held-withdrawals")
+def held_withdrawals() -> dict[str, Any]:
+    try:
+        found = db.query_transactions(txn_type="withdrawal", status="held", order_by="newest")
+        rows = []
+        for t in found["rows"]:
+            r = triage.route(t["txn_id"])
+            rows.append({k: r[k] for k in ("txn_id", "customer_id", "amount_sgd", "asset", "hold_reasons", "route")})
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    return {"withdrawals": rows}
 
 
 # Triage one held withdrawal. The route comes from fixed rules over the database (see triage.py),
