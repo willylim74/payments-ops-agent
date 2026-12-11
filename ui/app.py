@@ -87,12 +87,12 @@ def render_sidebar(health) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Ops Copilot", page_icon=":material/support_agent:", layout="wide")
+    st.set_page_config(page_title="Payment Ops Copilot", page_icon=":material/support_agent:", layout="wide")
     init_state()
     client = build_client(st.session_state.api_base_url, ui.request_timeout_s, st.session_state.use_mock)
     render_sidebar(client.health())
 
-    st.title("Ops Copilot")
+    st.title("Payment Ops Copilot")
     st.caption("Payments-operations questions for HDX, answered from procedures and live data, with citations.")
 
     # Replay the conversation so far.
