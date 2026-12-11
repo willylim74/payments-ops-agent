@@ -17,3 +17,17 @@ def test_stop_terminates_running_processes():
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     demo.stop([proc])
     assert proc.poll() is not None
+
+
+# Without Streamlit the launcher stops before starting anything, and says how to install it.
+def test_preflight_stops_when_streamlit_missing(monkeypatch):
+    import importlib.util
+
+    import pytest
+
+    from ops_copilot.config import get_settings
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "streamlit" else real(name, *a))
+    with pytest.raises(SystemExit, match=r"pip install -e"):
+        demo.preflight(get_settings())
