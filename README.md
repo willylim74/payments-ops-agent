@@ -53,76 +53,60 @@ sequenceDiagram
 
 ## Quick start
 
-Needs Python 3.11+, `make`, an Anthropic API key and a Pinecone API key (the free Starter plan is enough). On Windows, use the PowerShell steps below.
+Needs Python 3.11+, an Anthropic API key and a Pinecone API key (the free Starter plan is enough). On Windows, use Git Bash.
 
 ```bash
-make setup          # .venv, dependencies, and .env copied from .env.example
-# edit .env: ANTHROPIC_API_KEY=..., PINECONE_API_KEY=...
-make data           # data/ops.db: 400 customers, 2,000 transactions, risk flags (seeded)
-make index          # creates the 'ops-copilot' index in us-east-1 and upserts ~80 chunks
-make test           # 59 tests, Claude mocked, costs nothing
-make demo          # API + chat page together; opens http://localhost:8501. Ctrl+C stops both
+git clone https://github.com/willylim74/payments-ops-agent.git
+cd payments-ops-agent
+./run.sh
 ```
 
-`make demo` (or `python -m ops_copilot.demo` on Windows) creates `data/ops.db` if it is missing, warns about missing API keys, starts the API, waits for `/health`, then starts the chat page and opens it. To run them separately, use `make serve` and `make ui` in two terminals.
+`run.sh` does every step that is still missing, then starts the demo:
+
+1. Creates `.venv` and installs the packages.
+2. Creates `.env` and stops until you paste in `ANTHROPIC_API_KEY` and `PINECONE_API_KEY`. Run `./run.sh` again after saving it.
+3. Generates `data/ops.db`: 400 customers, 2,000 transactions and risk flags, seeded so every run is the same.
+4. Builds the Pinecone index once (the `ops-copilot` index in us-east-1, about 80 chunks).
+5. Starts the API and the chat page, and opens http://localhost:8501. Ctrl+C stops both.
+
+Later runs skip the finished steps and start in seconds. `./run.sh --fresh` rebuilds the data and the index. If Windows says permission denied, use `bash run.sh`.
+
+No Pinecone key, or no network on the day? Set `retrieval.backend: local` in `config.yaml`: the same chunks are searched with an in-memory BM25 index, and nothing else changes.
+
+### Other commands
+
+Activate the environment first in each new terminal: `source .venv/Scripts/activate` in Git Bash on Windows, `source .venv/bin/activate` on macOS or Linux. The prompt shows `(.venv)` when it is active.
+
+| What | Command | With make |
+| --- | --- | --- |
+| Run the tests (Claude mocked, costs nothing) | `python -m pytest -q` | `make test` |
+| Run the 25-question eval (about US$0.50) | `python eval/run_eval.py` | `make eval` |
+| Recall@5 only, no Claude calls | `python eval/run_eval.py --retrieval-only` | `make eval-retrieval` |
+| Ask one question from the terminal | `python -m ops_copilot.cli "Why is W-1042 on hold?"` | `make ask Q="..."` |
+| Download the MAS PDFs, then re-index | `python -m ops_copilot.fetch_mas` then `./run.sh --fresh` | `make mas` then `make index` |
+| Start only the API / only the chat page | `python -m uvicorn ops_copilot.api:app --port 8000` / `python -m streamlit run ui/app.py` | `make serve` / `make ui` |
+
+Call the API directly while it is running:
 
 ```bash
 curl -s localhost:8000/ask -H 'content-type: application/json' \
-  -d '{"question": "Why is W-1042 on hold, and what should ops do next?"}' | jq
+  -d '{"question": "Why is W-1042 on hold, and what should ops do next?"}'
 ```
 
-### From a cold start: `./run.sh`
+### Windows PowerShell (without Git Bash)
 
-In Git Bash on Windows, or on macOS or Linux, one script does every step that is still missing and then starts the demo:
-
-```bash
-./run.sh            # first run: creates .venv, installs, asks you to fill in .env, then data, index, demo
-./run.sh --fresh    # also rebuilds the demo data and the Pinecone index
-```
-
-It creates `.venv` and installs the packages if needed, then creates `.env` and stops until both keys are pasted in. After that it generates `data/ops.db` and builds the Pinecone index once, then runs `python -m ops_copilot.demo`. Steps that are already done are skipped, so later runs start in seconds. If Windows says permission denied, use `bash run.sh`.
-
-### Windows (Git Bash, no make)
-
-Run one line at a time. Every new Git Bash window needs `source .venv/Scripts/activate` again; the prompt shows `(.venv)` when it is active. Without it, pip installs into your main Python and the demo fails.
-
-```bash
-git clone https://github.com/willylim74/payments-ops-agent.git
-cd payments-ops-agent
-py -3.12 -m venv .venv
-source .venv/Scripts/activate
-which python                             # should end in .venv/Scripts/python
-python -m pip install -e ".[dev,ui]"
-cp .env.example .env                     # then open .env in an editor and paste both keys
-python -m pytest -q
-python -m ops_copilot.generate_data
-python -m ops_copilot.fetch_mas          # optional: 3 public MAS PDFs into data/mas/
-python -m ops_copilot.ingest --reset
-python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
-python eval/run_eval.py
-python -m ops_copilot.demo               # API + chat page together; Ctrl+C stops both
-```
-
-### Windows (PowerShell, no make)
+`run.sh` needs bash, so in PowerShell do the steps by hand:
 
 ```powershell
-git clone https://github.com/willylim74/payments-ops-agent.git
-cd payments-ops-agent
 py -3.12 -m venv .venv
 Set-ExecutionPolicy -Scope Process Bypass   # lets this window run the activate script
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev,ui]"
 Copy-Item .env.example .env; notepad .env   # paste both keys, save
-python -m pytest -q
 python -m ops_copilot.generate_data
-python -m ops_copilot.fetch_mas          # optional: 3 public MAS PDFs into data/mas/
 python -m ops_copilot.ingest --reset
-python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
-python eval\run_eval.py
-python -m ops_copilot.demo               # API + chat page together; Ctrl+C stops both
+python -m ops_copilot.demo                  # API + chat page together; Ctrl+C stops both
 ```
-
-No Pinecone key, or no network on the day? Set `retrieval.backend: local` in `config.yaml`: the same chunks are searched with an in-memory BM25 index, and nothing else changes.
 
 ## Chat page
 
