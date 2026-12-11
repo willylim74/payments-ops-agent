@@ -4,7 +4,7 @@
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
 
-.PHONY: help setup data mas index serve ui test eval eval-retrieval ask clean
+.PHONY: help setup data mas index serve ui demo test eval eval-retrieval ask clean
 
 help:
 	@echo "make setup           create .venv and install (with dev extras)"
@@ -13,6 +13,7 @@ help:
 	@echo "make index           chunk the docs and upsert them to the Pinecone integrated index"
 	@echo "make serve           run the API on http://localhost:8000 (docs at /docs)"
 	@echo "make ui              run the chat page on http://localhost:8501 (start make serve first)"
+	@echo "make demo            start the API and the chat page together, open the browser"
 	@echo "make test            run pytest (Claude is mocked: costs nothing)"
 	@echo "make eval            run the 25-question eval and print the results table"
 	@echo "make eval-retrieval  recall@5 only, no Claude calls"
@@ -38,6 +39,10 @@ serve:
 
 ui:
 	$(PY) -m streamlit run ui/app.py
+
+# One command for the whole demo: API + chat page, Ctrl+C stops both.
+demo:
+	$(PY) -m ops_copilot.demo
 
 test:
 	$(PY) -m pytest -q

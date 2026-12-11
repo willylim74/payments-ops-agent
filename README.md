@@ -60,10 +60,11 @@ make setup          # .venv, dependencies, and .env copied from .env.example
 # edit .env: ANTHROPIC_API_KEY=..., PINECONE_API_KEY=...
 make data           # data/ops.db: 400 customers, 2,000 transactions, risk flags (seeded)
 make index          # creates the 'ops-copilot' index in us-east-1 and upserts ~80 chunks
-make test           # 56 tests, Claude mocked, costs nothing
-make serve          # http://localhost:8000/docs
-make ui             # chat page on http://localhost:8501 (in a second terminal)
+make test           # 58 tests, Claude mocked, costs nothing
+make demo          # API + chat page together; opens http://localhost:8501. Ctrl+C stops both
 ```
+
+`make demo` (or `python -m ops_copilot.demo` on Windows) creates `data/ops.db` if it is missing, warns about missing API keys, starts the API, waits for `/health`, then starts the chat page and opens it. To run them separately, use `make serve` and `make ui` in two terminals.
 
 ```bash
 curl -s localhost:8000/ask -H 'content-type: application/json' \
@@ -88,6 +89,7 @@ python -m ops_copilot.fetch_mas          # optional: 3 public MAS PDFs into data
 python -m ops_copilot.ingest --reset
 python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
 python eval/run_eval.py
+python -m ops_copilot.demo               # API + chat page together; Ctrl+C stops both
 ```
 
 ### Windows (PowerShell, no make)
@@ -106,8 +108,7 @@ python -m ops_copilot.fetch_mas          # optional: 3 public MAS PDFs into data
 python -m ops_copilot.ingest --reset
 python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
 python eval\run_eval.py
-python -m uvicorn ops_copilot.api:app --port 8000
-python -m streamlit run ui\app.py          # in a second window
+python -m ops_copilot.demo               # API + chat page together; Ctrl+C stops both
 ```
 
 No Pinecone key, or no network on the day? Set `retrieval.backend: local` in `config.yaml`: the same chunks are searched with an in-memory BM25 index, and nothing else changes.
@@ -205,6 +206,7 @@ src/ops_copilot/
   cost.py                usage -> US$, JSONL request log
   api.py                 FastAPI: POST /ask, GET /health
   cli.py                 one question from the terminal
+  demo.py                starts the API and the chat page together (make demo)
   ui_client.py           HTTP client for the chat page
 ui/app.py                Streamlit chat page (make ui)
 eval/questions.yaml      25 questions with expected sources, tools, reference answers
