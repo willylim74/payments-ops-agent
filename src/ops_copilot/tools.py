@@ -78,9 +78,11 @@ QUERY_TRANSACTIONS = {
             "group_by": {"type": "string", "enum": list(db.GROUP_BY),
                          "description": "'none' returns rows; any other value returns counts and SGD totals per group."},
             "limit": {**_nullable({"type": "integer"}), "description": "Max rows to return (capped at 25). Null for the default."},
+            "order_by": _nullable_enum(tuple(db.ORDER_BY),
+                                       "Row order: 'newest' first (default) or 'largest' amount first."),
         },
         "required": ["txn_id", "customer_id", "txn_type", "status", "hold_reason", "asset", "min_amount_sgd",
-                     "max_amount_sgd", "start_date", "end_date", "group_by", "limit"],
+                     "max_amount_sgd", "start_date", "end_date", "group_by", "limit", "order_by"],
         "additionalProperties": False,
     },
 }

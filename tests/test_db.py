@@ -49,10 +49,20 @@ def test_rows_are_capped(test_config):
     {"start_date": "2026-12-01' OR '1'='1"},
     {"min_amount_sgd": "1 OR 1=1"},
     {"min_amount_sgd": -5},
+    {"order_by": "amount_sgd; DROP TABLE transactions"},
 ])
 def test_injection_attempts_are_rejected(kwargs):
     with pytest.raises(ToolInputError):
         query_transactions(**kwargs)
+
+
+# "largest" returns rows biggest amount first, so the agent never has to sort numbers itself.
+def test_order_by_largest():
+    r = query_transactions(status="held", order_by="largest")
+    amounts = [row["amount_sgd"] for row in r["rows"]]
+    assert amounts == sorted(amounts, reverse=True)
+    assert r["order_by"] == "largest"
+    assert query_transactions(status="held")["order_by"] == "newest"
 
 
 def test_tables_survive_injection_attempts():

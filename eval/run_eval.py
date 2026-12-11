@@ -95,7 +95,8 @@ def tool_ok(q: dict, r: AgentResult) -> bool:
 # Ask the judge model to grade one answer, giving it the evidence the tools returned.
 def judge(client, q: dict, r: AgentResult) -> tuple[dict, Usage]:
     s = get_settings()
-    evidence = "\n\n".join(f"[{t.name} {json.dumps(t.input)}]\n{t.output}" for t in r.tool_calls)[:20_000]
+    # Cut each tool result separately, so one long result can't push the later ones out of the judge's view.
+    evidence = "\n\n".join(f"[{t.name} {json.dumps(t.input)}]\n{str(t.output)[:12_000]}" for t in r.tool_calls)[:80_000]
     prompt = (f"<question>{q['question']}</question>\n<reference>{q['reference']}</reference>\n"
               f"<answer>{r.answer}</answer>\n<evidence>{evidence or '(no tools called)'}</evidence>")
     resp = client.messages.create(
