@@ -1,4 +1,4 @@
-# Payment Ops Copilot
+# Payments Ops Copilot
 
 A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
 
@@ -219,7 +219,7 @@ Planned workflow (in progress):
 ```mermaid
 flowchart LR
     M[Monitoring system<br/>holds a withdrawal] -->|webhook| W[n8n workflow]
-    W -->|POST /ask<br/>Why is this held, what next?| API[Payment Ops Copilot API]
+    W -->|POST /ask<br/>Why is this held, what next?| API[Payments Ops Copilot API]
     API -->|answer + citations| W
     W --> C{Escalation to<br/>Compliance?}
     C -->|yes| SL[Slack: compliance channel]
