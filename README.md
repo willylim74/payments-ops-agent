@@ -259,7 +259,7 @@ Needs Docker Desktop. Put both API keys in `.env` first (`./run.sh` creates it).
 
 ```bash
 docker compose up --build
-./scripts/flag_withdrawal.sh W-1042          # full triage, about US$0.03
+./scripts/flag_withdrawal.sh W-1042          # full triage, about US$0.05
 ./scripts/flag_withdrawal.sh W-1088 --free   # routing only, no Claude call
 ```
 
