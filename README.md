@@ -1,9 +1,9 @@
 # Payment Ops Copilot
 
-A Claude tool-calling agent that answers payments-operations questions for a (fictional) Singapore digital-asset exchange Harbourfront Digital Exchange (HDX). It combines internal procedures and MAS guidelines (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
+A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
 
-```
-$ make ask Q="Why is W-1042 on hold, and what should ops do next?"
+```bash
+./run.sh     # sets up what is missing, then opens the chat page
 ```
 
 ## Architecture
@@ -110,7 +110,7 @@ python -m ops_copilot.demo                  # API + chat page together; Ctrl+C s
 
 ## Chat page
 
-`make ui` opens a Streamlit page at http://localhost:8501 that calls `POST /ask`, so start `make serve` first. Under each answer it shows latency, tool rounds, model, tokens, cache-hit rate and US$ cost, with the citations and tool calls (and their inputs) in expandable sections. The sidebar shows API health, offers example questions from `config.yaml` and keeps a running cost for the session.
+`./run.sh` (or `python -m ops_copilot.demo`) opens a Streamlit page at http://localhost:8501 that calls `POST /ask`. Under each answer it shows latency, tool rounds, model, tokens, cache-hit rate and US$ cost, with the citations and tool calls (and their inputs) in expandable sections. The sidebar shows API health, offers example questions from `config.yaml` and keeps a running cost for the session.
 
 The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_copilot/ui_client.py`), and `tests/test_ui.py` checks it against the real FastAPI app. To show the page without the API, turn on **Use mock backend** in the sidebar (or `ui.use_mock_backend: true`); every mock answer starts with `[MOCK]`.
 
@@ -126,7 +126,7 @@ The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_c
 
 Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's reference answers are stable.
 
-- `data/docs/`: 14 procedure documents for the fictional Harbourfront Digital Exchange (HDX): withdrawal holds, AML monitoring rules TM-01 to TM-08, KYC escalation and periodic review, risk rating, sanctions screening, travel rule, STR filing, fees, incidents, reconciliation, account freezes, hot wallets, data access.
+- `data/docs/`: 14 procedure documents for HDX: withdrawal holds, AML monitoring rules TM-01 to TM-08, KYC escalation and periodic review, risk rating, sanctions screening, travel rule, STR filing, fees, incidents, reconciliation, account freezes, hot wallets, data access.
 - `data/ops.db`: customers, destinations, transactions and risk flags. Planted cases:
 
 | Case | What it shows |
@@ -137,11 +137,11 @@ Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's
 | W-1205 / C-0205 | PEP sending USDC to an unhosted wallet without travel-rule data |
 | W-1043 / C-0042 | Dormant account reactivated (TM-08), cleared after a call-back |
 
-- `data/mas/`: public MAS guidance PDFs, fetched with `python -m ops_copilot.fetch_mas` (or `make mas`): MAS Notice PSN02 (AML/CFT for payment service providers, incl. the DPT travel rule), its Guidelines, and the information paper on AML/CFT supervisory expectations for DPT service providers. They are not committed. Re-run `make index` afterwards; they go to the `mas` namespace with page-level citations. Any other MAS PDF dropped in the folder is picked up too.
+- `data/mas/`: public MAS guidance PDFs, fetched with `python -m ops_copilot.fetch_mas` (or `make mas`): MAS Notice PSN02 (AML/CFT for payment service providers, incl. the DPT travel rule), its Guidelines, and the information paper on AML/CFT supervisory expectations for DPT service providers. They are not committed. Run `./run.sh --fresh` afterwards to re-index them; they go to the `mas` namespace with page-level citations. Any other MAS PDF dropped in the folder is picked up too.
 
 ## Evaluation
 
-`make eval` runs 25 questions from `eval/questions.yaml` (8 procedure, 6 data, 4 risk summary, 5 mixed, 2 refusals) and prints one table:
+`python eval/run_eval.py` (or `make eval`) runs 25 questions from `eval/questions.yaml` (8 procedure, 6 data, 4 risk summary, 5 mixed, 2 refusals) and prints one table:
 
 | Metric | How it is computed | Target |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's
 | Latency | p50 and p95 seconds per question | p95 < 15 s |
 | Cost | Mean US$ per question from logged tokens (judge reported separately) | < US$0.02 |
 
-Each run writes `eval/results/<timestamp>.csv` and a summary JSON, so two runs (for example before and after a chunk-size change) can be compared. `make eval-retrieval` checks recall@5 on the raw questions with no Claude calls.
+Each run writes `eval/results/<timestamp>.csv` and a summary JSON, so two runs (for example before and after a chunk-size change) can be compared. `python eval/run_eval.py --retrieval-only` checks recall@5 on the raw questions with no Claude calls.
 
 ### Results
 
@@ -188,6 +188,7 @@ Still open: P3 leaves out the unhosted-wallet ownership proof, and p95 latency i
 ## Repo layout
 
 ```
+run.sh                   cold start: venv, packages, .env check, data, index, then the demo
 config.yaml              models, effort, top_k, chunking, index, prices
 prompts/system.md        system prompt (cached prefix)
 src/ops_copilot/
@@ -201,9 +202,9 @@ src/ops_copilot/
   cost.py                usage -> US$, JSONL request log
   api.py                 FastAPI: POST /ask, GET /health
   cli.py                 one question from the terminal
-  demo.py                starts the API and the chat page together (make demo)
+  demo.py                starts the API and the chat page together (run.sh calls it)
   ui_client.py           HTTP client for the chat page
-ui/app.py                Streamlit chat page (make ui)
+ui/app.py                Streamlit chat page
 eval/questions.yaml      25 questions with expected sources, tools, reference answers
 eval/run_eval.py         the results table
 tests/                   pytest with a mocked Anthropic client
@@ -218,7 +219,7 @@ Planned workflow (in progress):
 ```mermaid
 flowchart LR
     M[Monitoring system<br/>holds a withdrawal] -->|webhook| W[n8n workflow]
-    W -->|POST /ask<br/>Why is this held, what next?| API[Ops Copilot API]
+    W -->|POST /ask<br/>Why is this held, what next?| API[Payment Ops Copilot API]
     API -->|answer + citations| W
     W --> C{Escalation to<br/>Compliance?}
     C -->|yes| SL[Slack: compliance channel]
