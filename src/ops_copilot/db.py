@@ -26,6 +26,8 @@ ASSETS = ("SGD", "USDT", "USDC", "BTC", "ETH")
 HOLD_REASONS = ("LARGE_WITHDRAWAL", "NEW_DESTINATION", "VELOCITY", "DORMANT_REACTIVATION",
                 "SANCTIONS_HIT", "TRAVEL_RULE_MISSING", "KYC_REFRESH_DUE", "ANY")
 GROUP_BY = ("none", "status", "txn_type", "asset", "rail", "hold_reason", "day")
+# Row orders the agent may ask for. Only these fixed pieces of SQL are ever used.
+ORDER_BY = {"newest": "created_at DESC", "largest": "amount_sgd DESC, created_at DESC"}
 
 # Patterns that ids must match, e.g. C-0311 for a customer and W-1042 for a withdrawal.
 CUSTOMER_RE = re.compile(r"^C-\d{4}$")
@@ -122,6 +124,7 @@ def query_transactions(
     end_date: str | None = None,
     group_by: str | None = "none",
     limit: int | None = None,
+    order_by: str | None = None,
     *,
     settings: Settings | None = None,
     db_path: str | Path | None = None,
@@ -135,6 +138,7 @@ def query_transactions(
     hold_reason = _check_enum("hold_reason", hold_reason, HOLD_REASONS)
     asset = _check_enum("asset", asset, ASSETS)
     group_by = _check_enum("group_by", group_by or "none", GROUP_BY)
+    order_by = _check_enum("order_by", order_by or "newest", tuple(ORDER_BY))
     min_amt = _check_amount("min_amount_sgd", min_amount_sgd)
     max_amt = _check_amount("max_amount_sgd", max_amount_sgd)
     start = _check_date("start_date", start_date)
@@ -194,8 +198,9 @@ def query_transactions(
             out["groups"] = [dict(r) for r in rows]
         else:
             rows = con.execute(
-                f"SELECT {TXN_COLUMNS} FROM transactions {where_sql} ORDER BY created_at DESC LIMIT ?",
+                f"SELECT {TXN_COLUMNS} FROM transactions {where_sql} ORDER BY {ORDER_BY[order_by]} LIMIT ?",
                 [*params, n]).fetchall()
+            out["order_by"] = order_by
             out["rows"] = [dict(r) for r in rows]
             out["truncated"] = total["n"] > len(rows)
         # For a single transaction, also return the risk alerts (flags) raised on it.
