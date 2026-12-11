@@ -87,6 +87,14 @@ class EvalCfg(BaseModel):
     results_dir: str = "eval/results"
 
 
+# Settings for the Streamlit chat page (ui/app.py): where the API is and which examples to offer.
+class UiCfg(BaseModel):
+    api_base_url: str = "http://localhost:8000"
+    request_timeout_s: float = Field(120, gt=0)
+    use_mock_backend: bool = False
+    example_questions: list[str] = []
+
+
 # Settings bundles every section above into one object the rest of the code reads from.
 class Settings(BaseModel):
     models: Models
@@ -97,6 +105,7 @@ class Settings(BaseModel):
     prices: dict[str, Price]
     logging: LoggingCfg = LoggingCfg()
     eval: EvalCfg = EvalCfg()
+    ui: UiCfg = UiCfg()
 
     # Turns a relative path such as 'data/ops.db' into a full path on this computer.
     def path(self, rel: str) -> Path:

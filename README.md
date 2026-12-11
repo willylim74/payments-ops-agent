@@ -34,8 +34,9 @@ make setup          # .venv, dependencies, and .env copied from .env.example
 # edit .env: ANTHROPIC_API_KEY=..., PINECONE_API_KEY=...
 make data           # data/ops.db: 400 customers, 2,000 transactions, risk flags (seeded)
 make index          # creates the 'ops-copilot' index in us-east-1 and upserts ~80 chunks
-make test           # 43 tests, Claude mocked, costs nothing
+make test           # 54 tests, Claude mocked, costs nothing
 make serve          # http://localhost:8000/docs
+make ui             # chat page on http://localhost:8501 (in a second terminal)
 ```
 
 ```bash
@@ -51,7 +52,7 @@ cd payments-ops-agent
 py -3.12 -m venv .venv
 Set-ExecutionPolicy -Scope Process Bypass   # lets this window run the activate script
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,ui]"
 Copy-Item .env.example .env; notepad .env   # paste both keys, save
 python -m pytest -q
 python -m ops_copilot.generate_data
@@ -60,9 +61,16 @@ python -m ops_copilot.ingest --reset
 python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
 python eval\run_eval.py
 python -m uvicorn ops_copilot.api:app --port 8000
+python -m streamlit run ui\app.py          # in a second window
 ```
 
 No Pinecone key, or no network on the day? Set `retrieval.backend: local` in `config.yaml`: the same chunks are searched with an in-memory BM25 index, and nothing else changes.
+
+## Chat page
+
+`make ui` opens a Streamlit page at http://localhost:8501 that calls `POST /ask`, so start `make serve` first. Under each answer it shows latency, tool rounds, model, tokens, cache-hit rate and US$ cost, with the citations and tool calls (and their inputs) in expandable sections. The sidebar shows API health, offers example questions from `config.yaml` and keeps a running cost for the session.
+
+The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_copilot/ui_client.py`), and `tests/test_ui.py` checks it against the real FastAPI app. To show the page without the API, turn on **Use mock backend** in the sidebar (or `ui.use_mock_backend: true`); every mock answer starts with `[MOCK]`.
 
 ## The tools
 
@@ -130,6 +138,8 @@ src/ops_copilot/
   cost.py                usage -> US$, JSONL request log
   api.py                 FastAPI: POST /ask, GET /health
   cli.py                 one question from the terminal
+  ui_client.py           HTTP client for the chat page
+ui/app.py                Streamlit chat page (make ui)
 eval/questions.yaml      25 questions with expected sources, tools, reference answers
 eval/run_eval.py         the results table
 tests/                   pytest with a mocked Anthropic client
