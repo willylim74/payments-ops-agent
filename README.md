@@ -1,6 +1,6 @@
-# Ops Copilot
+# Payment Ops Copilot
 
-A Claude tool-calling agent that answers payments-operations questions for a (fictional) Singapore digital-asset exchange. It combines internal procedures (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
+A Claude tool-calling agent that answers payments-operations questions for a (fictional) Singapore digital-asset exchange Harbourfront Digital Exchange (HDX). It combines internal procedures and MAS guidelines (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
 
 ```
 $ make ask Q="Why is W-1042 on hold, and what should ops do next?"
