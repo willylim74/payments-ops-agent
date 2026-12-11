@@ -10,6 +10,7 @@ Works the same on Windows, macOS and Linux (no make or bash needed).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import subprocess
 import sys
@@ -42,6 +43,10 @@ def wait_for(url: str, timeout: float, proc: subprocess.Popen) -> bool:
 
 # Warn early about the two things that most often stop a demo: missing keys and missing data.
 def preflight(settings) -> None:
+    # The chat page needs the optional 'ui' extras; stop early with the fix instead of failing halfway.
+    if importlib.util.find_spec("streamlit") is None:
+        raise SystemExit('[demo] Streamlit is not installed. Run:  python -m pip install -e ".[dev,ui]"')
+
     # get_settings() has already loaded .env into the environment.
     keys = ["ANTHROPIC_API_KEY"]
     if settings.retrieval.backend == "pinecone" and os.environ.get("OPS_COPILOT_RETRIEVAL") != "local":
