@@ -90,19 +90,23 @@ def main() -> int:
         api = subprocess.Popen([sys.executable, "-m", "uvicorn", "ops_copilot.api:app",
                                 "--host", "127.0.0.1", "--port", api_port], cwd=ROOT)
         procs.append(api)
-        if not wait_for(f"{api_url}/health", 60, api):
-            print("[demo] The API did not start. See the error above.")
+        # Ask 127.0.0.1 directly: on Windows 'localhost' can resolve to IPv6 first, which the API is not on.
+        if not wait_for(f"http://127.0.0.1:{api_port}/health", 60, api):
+            if api.poll() is None:
+                print(f"[demo] The API did not answer within 60 s. Is something else using port {api_port}?")
+            else:
+                print(f"[demo] The API stopped (exit code {api.returncode}). See the error above.")
             return 1
         print("[demo] API is up.")
 
         # Step 2: the chat page. 'headless' stops Streamlit asking questions or opening its own tab.
         print(f"[demo] Starting the chat page on {ui_url} ...")
         ui = subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(Path(ROOT, "ui", "app.py")),
-                               "--server.port", str(UI_PORT), "--server.address", "localhost",
+                               "--server.port", str(UI_PORT), "--server.address", "127.0.0.1",
                                "--server.headless", "true",
                                "--browser.gatherUsageStats", "false"], cwd=ROOT)
         procs.append(ui)
-        if not wait_for(f"{ui_url}/_stcore/health", 60, ui):
+        if not wait_for(f"http://127.0.0.1:{UI_PORT}/_stcore/health", 60, ui):
             print("[demo] The chat page did not start. See the error above.")
             return 1
 
