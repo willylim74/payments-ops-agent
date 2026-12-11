@@ -10,7 +10,7 @@ A Claude tool-calling agent that answers payments-operations questions for Harbo
 
 ```mermaid
 flowchart LR
-    U[Ops analyst / n8n workflow] -->|POST /ask| API[FastAPI]
+    U[Ops analyst / n8n workflow] -->|POST /ask or /events| API[FastAPI]
     API --> G{Guard<br/>claude-haiku-5-5}
     G -->|restricted data / off topic| R[Canned refusal]
     G -->|ops question| A[Agent loop<br/>claude-sonnet-5-5<br/>max 5 tool rounds]
@@ -217,33 +217,63 @@ src/ops_copilot/
   ingest.py              chunk + upsert text records to the Pinecone integrated index
   retrieval.py           search_docs: Pinecone or local BM25, citations
   db.py                  query_transactions, get_risk_summary: fixed SQL, read-only
+  triage.py              routes a flagged withdrawal: Compliance L2, KYC team or Payments Ops L1
   tools.py               strict JSON schemas + dispatch
   agent.py               guard + Claude Messages API tool loop
   cost.py                usage -> US$, JSONL request log
-  api.py                 FastAPI: POST /ask, GET /health
+  api.py                 FastAPI: POST /ask, POST /events/flagged-withdrawal, GET /health
   cli.py                 one question from the terminal
   demo.py                starts the API and the chat page together (run.sh calls it)
   ui_client.py           HTTP client for the chat page
 ui/app.py                Streamlit chat page
+n8n/flagged-withdrawal.json   n8n workflow: webhook -> triage -> Slack (Gmail fallback)
+docker-compose.yml       API + chat page + n8n
+scripts/flag_withdrawal.sh    sends a test event to the n8n webhook
 eval/questions.yaml      25 questions with expected sources, tools, reference answers
 eval/run_eval.py         the results table
 tests/                   pytest with a mocked Anthropic client
 ```
 
-## Why the agent is in Python, not n8n
+## Automation with n8n
 
-n8n is good at wiring systems together, but the agent logic needs tests, evaluation and version control, so it lives here and an n8n workflow calls `/ask` over HTTP.
-
-Planned workflow (in progress):
+A monitoring system holds a withdrawal and calls a webhook. n8n asks the API to triage it, decides where it goes, and posts the result to Slack.
 
 ```mermaid
 flowchart LR
-    M[Monitoring system<br/>holds a withdrawal] -->|webhook| W[n8n workflow]
-    W -->|POST /ask<br/>Why is this held, what next?| API[Payments Ops Copilot API]
-    API -->|answer + citations| W
-    W --> C{Escalation to<br/>Compliance?}
-    C -->|yes| SL[Slack: compliance channel]
+    M[Monitoring system<br/>holds a withdrawal] -->|POST webhook| W[n8n: Flagged withdrawal]
+    W -->|POST /events/flagged-withdrawal| API[Payments Ops Copilot API]
+    API -->|route + reasons + agent answer| C{Escalate to<br/>Compliance?}
+    C -->|yes| SC[Slack: compliance channel]
     C -->|no| SO[Slack: ops queue]
-    SL -.->|Slack down| GM[Gmail fallback]
-    SO -.->|Slack down| GM
+    SC -.->|Slack fails| GM[Gmail fallback<br/>off until a credential is added]
+    SO -.->|Slack fails| GM
 ```
+
+**Who decides the route.** `POST /events/flagged-withdrawal` (`src/ops_copilot/triage.py`) applies the escalation rules from the procedures in plain code: a sanctions hit, two or more open high-severity flags on the customer, or an already escalated flag go to Compliance L2; an overdue KYC refresh goes to the KYC team; everything else goes to Payments Ops L1. The agent then writes the explanation and next steps with citations. n8n branches on the `escalate_to_compliance` field, never on the wording of an answer, so the automation is repeatable and testable.
+
+### Run it
+
+Needs Docker Desktop. Put both API keys in `.env` first (`./run.sh` creates it).
+
+```bash
+docker compose up --build
+./scripts/flag_withdrawal.sh W-1042          # full triage, about US$0.03
+./scripts/flag_withdrawal.sh W-1088 --free   # routing only, no Claude call
+```
+
+`docker compose up` starts three containers: the API on http://localhost:8000, the chat page on http://localhost:8501 and n8n on http://localhost:5678. n8n imports and publishes `n8n/flagged-withdrawal.json` on every start, so the webhook works straight away. Open n8n once to create the local owner account, then see each run under Executions.
+
+The webhook replies with the triage and how it was delivered. Without Slack set up, it still triages and replies, with `delivered_via` saying nothing was sent.
+
+**Slack (optional).** Create two Slack incoming webhooks and add them to `.env` next to the API keys, then restart n8n:
+
+```
+SLACK_WEBHOOK_COMPLIANCE=https://hooks.slack.com/services/...
+SLACK_WEBHOOK_OPS=https://hooks.slack.com/services/...
+```
+
+**Gmail fallback (optional).** In n8n, add a Gmail OAuth2 credential, open the workflow, enable the "Email fallback (Gmail)" node, select the credential and publish. Set `ALERT_EMAIL` in `.env` to the address that should receive it.
+
+## Why the agent is in Python, not n8n
+
+n8n is good at wiring systems together, but the agent logic needs tests, evaluation and version control, so it lives here and n8n calls it over HTTP. The routing rules are in Python for the same reason: they are covered by tests, which a rule inside an n8n IF node would not be.

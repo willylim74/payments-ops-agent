@@ -10,6 +10,7 @@ Run: streamlit run ui/app.py  (or `make ui`). Start the API first with `make ser
 from __future__ import annotations
 
 import json
+import os
 
 import streamlit as st
 
@@ -25,7 +26,8 @@ def init_state() -> None:
     st.session_state.setdefault("messages", [])          # {"role", "content", "answer"}
     st.session_state.setdefault("pending_question", None)
     st.session_state.setdefault("use_mock", ui.use_mock_backend)
-    st.session_state.setdefault("api_base_url", ui.api_base_url)
+    # OPS_COPILOT_API_URL lets docker-compose point the page at the api container.
+    st.session_state.setdefault("api_base_url", os.environ.get("OPS_COPILOT_API_URL", ui.api_base_url))
 
 
 # The line of numbers under an answer, then the expandable citations and tool calls.
