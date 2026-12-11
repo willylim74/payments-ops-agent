@@ -238,7 +238,7 @@
       "parameters": {
         "respondWith": "json",
         "options": {},
-        "responseBody": "={{ { delivered_via: 'slack', triage: $('Triage with Ops Copilot').item.json } }}"
+        "responseBody": "={{ { execution_id: $execution.id, delivered_via: 'slack', triage: $('Triage with Ops Copilot').item.json } }}"
       }
     },
     {
@@ -253,7 +253,7 @@
       "parameters": {
         "respondWith": "json",
         "options": {},
-        "responseBody": "={{ { delivered_via: 'none (Slack failed; Gmail fallback disabled)', triage: $('Triage with Ops Copilot').item.json } }}"
+        "responseBody": "={{ { execution_id: $execution.id, delivered_via: 'none (Slack failed; Gmail fallback disabled)', triage: $('Triage with Ops Copilot').item.json } }}"
       }
     },
     {
@@ -268,7 +268,7 @@
       "parameters": {
         "respondWith": "json",
         "options": {},
-        "responseBody": "={{ { delivered_via: 'n8n only (no channel configured)', message: $json.message, triage: $('Triage with Ops Copilot').item.json } }}"
+        "responseBody": "={{ { execution_id: $execution.id, delivered_via: 'n8n only (no channel configured)', message: $json.message, triage: $('Triage with Ops Copilot').item.json } }}"
       }
     }
   ],

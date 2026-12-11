@@ -20,6 +20,8 @@ services:
               "--server.port", "8501", "--server.headless", "true", "--browser.gatherUsageStats", "false"]
     environment:
       OPS_COPILOT_API_URL: http://api:8000
+      N8N_URL: http://n8n:5678               # the "Flag to n8n" panel calls the webhook here
+      N8N_PUBLIC_URL: http://localhost:5678  # links on the page open n8n in your browser
     ports: ["8501:8501"]
     depends_on:
       api: {condition: service_healthy}

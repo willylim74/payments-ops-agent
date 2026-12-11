@@ -34,3 +34,8 @@ def test_workflow_id_matches_docker_compose():
 def test_no_secrets_in_workflow():
     text = json.dumps(WF)
     assert "hooks.slack.com" not in text and "sk-ant" not in text
+
+
+def test_replies_include_the_execution_id_for_the_chat_page_link():
+    replies = [n for n in WF["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"]
+    assert replies and all("execution_id: $execution.id" in n["parameters"]["responseBody"] for n in replies)
