@@ -1,6 +1,6 @@
 """Ask one question from the terminal: python -m ops_copilot.cli "Why is W-1042 on hold?" """
 
-# In plain English: ask one question from the terminal and print the answer, tools used and cost.
+# Ask one question from the terminal and print the answer, tools used and cost.
 from __future__ import annotations
 
 import json

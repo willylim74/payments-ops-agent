@@ -5,7 +5,7 @@ The index embeds records itself with llama-text-embed-v2: we send raw text only.
 Usage: python -m ops_copilot.ingest [--reset]
 """
 
-# In plain English: run this once to load the documents into Pinecone. It cuts the
+# Run this once to load the documents into Pinecone. It cuts the
 # documents into chunks and uploads them; Pinecone creates the searchable index.
 from __future__ import annotations
 

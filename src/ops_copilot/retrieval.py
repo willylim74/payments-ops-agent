@@ -7,7 +7,7 @@ Two backends share one interface:
   needed; used by tests and as an offline fallback for the demo.
 """
 
-# In plain English: this file finds the most relevant passages in the procedure documents.
+# This file finds the most relevant passages in the procedure documents.
 # Documents are cut into small pieces ("chunks"); a search returns the best 5 chunks, each with a
 # citation saying which file and section it came from.
 from __future__ import annotations

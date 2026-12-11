@@ -9,7 +9,7 @@ Caching: the tools + system prompt are a byte-stable prefix with a cache breakpo
 automatic caching moves the breakpoint forward each round, so later rounds read earlier ones from cache.
 """
 
-# In plain English: this is the "brain" of Ops Copilot. For each question it:
+# This is the core of Ops Copilot. For each question it:
 #   1. asks a small, cheap model whether the question is allowed;
 #   2. sends the question to Claude together with the menu of tools;
 #   3. whenever Claude asks for a tool (e.g. "look up W-1042"), runs it and sends back the result;

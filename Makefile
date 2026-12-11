@@ -1,5 +1,5 @@
 # Ops Copilot: every step is one command.
-# In plain English: shortcuts. 'make data' runs the right Python command for you.
+# Shortcut commands: for example, 'make data' runs the right Python command for you.
 # (Windows users without make can run the commands shown after each target directly.)
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip

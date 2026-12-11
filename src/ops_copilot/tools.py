@@ -5,7 +5,7 @@ filters are expressed as required-but-nullable fields, which strict mode require
 Values are validated again in db.py / retrieval.py before anything runs.
 """
 
-# In plain English: this file is the menu of actions the AI may take. Each entry has a name,
+# This file is the menu of actions the AI may take. Each entry has a name,
 # a description the AI reads to decide when to use it, and a strict form (schema) for its inputs.
 # The bottom of the file connects each menu item to the Python function that actually runs it.
 from __future__ import annotations

@@ -4,7 +4,7 @@ The model never writes SQL. It fills in typed filters; this module validates the
 runs fixed, parameterised statements on a read-only SQLite connection.
 """
 
-# In plain English: this file answers questions about transactions and customers from the
+# This file answers questions about transactions and customers from the
 # SQLite database. The AI never writes database queries itself. It can only fill in a fixed form
 # (customer id, date range, status...) and this code checks every value before using it.
 # That design blocks "SQL injection", where someone smuggles database commands into an input.

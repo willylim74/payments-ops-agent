@@ -1,4 +1,4 @@
-# In plain English: GitHub runs the tests automatically on every pull request and on every change to main.
+# GitHub runs the tests automatically on every pull request and on every change to main.
 name: tests
 on:
   push:
