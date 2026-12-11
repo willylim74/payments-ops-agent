@@ -61,3 +61,14 @@ logging:
 eval:
   questions_path: eval/questions.yaml
   results_dir: eval/results
+
+# The Streamlit chat page (make ui). It calls the API above, so run `make serve` first.
+ui:
+  api_base_url: http://localhost:8000
+  request_timeout_s: 120          # an answer with several tool rounds can take a while
+  use_mock_backend: false         # true shows the page without the API; answers are labelled MOCK
+  example_questions:
+    - Why is W-1042 on hold, and what should ops do next?
+    - W-1088 is on hold. Can L1 release it?
+    - Give me the risk summary for C-0127.
+    - What do we charge for an SGD withdrawal over FAST, and what is the minimum amount?

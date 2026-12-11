@@ -4,7 +4,7 @@
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
 
-.PHONY: help setup data mas index serve test eval eval-retrieval ask clean
+.PHONY: help setup data mas index serve ui test eval eval-retrieval ask clean
 
 help:
 	@echo "make setup           create .venv and install (with dev extras)"
@@ -12,6 +12,7 @@ help:
 	@echo "make mas             download the public MAS guidance PDFs into data/mas/"
 	@echo "make index           chunk the docs and upsert them to the Pinecone integrated index"
 	@echo "make serve           run the API on http://localhost:8000 (docs at /docs)"
+	@echo "make ui              run the chat page on http://localhost:8501 (start make serve first)"
 	@echo "make test            run pytest (Claude is mocked: costs nothing)"
 	@echo "make eval            run the 25-question eval and print the results table"
 	@echo "make eval-retrieval  recall@5 only, no Claude calls"
@@ -20,7 +21,7 @@ help:
 setup:
 	python3 -m venv .venv
 	$(PIP) install -q --upgrade pip
-	$(PIP) install -q -e ".[dev]"
+	$(PIP) install -q -e ".[dev,ui]"
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example: add your API keys")
 
 data:
@@ -34,6 +35,9 @@ index:
 
 serve:
 	$(PY) -m uvicorn ops_copilot.api:app --host 0.0.0.0 --port 8000 --reload
+
+ui:
+	$(PY) -m streamlit run ui/app.py
 
 test:
 	$(PY) -m pytest -q
