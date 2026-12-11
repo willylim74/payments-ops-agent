@@ -1,0 +1,45 @@
+# Ops Copilot: every step is one command.
+PY ?= .venv/bin/python
+PIP ?= .venv/bin/pip
+
+.PHONY: help setup data index serve test eval eval-retrieval ask clean
+
+help:
+	@echo "make setup           create .venv and install (with dev extras)"
+	@echo "make data            generate the synthetic SQLite data set (data/ops.db)"
+	@echo "make index           chunk the docs and upsert them to the Pinecone integrated index"
+	@echo "make serve           run the API on http://localhost:8000 (docs at /docs)"
+	@echo "make test            run pytest (Claude is mocked: costs nothing)"
+	@echo "make eval            run the 25-question eval and print the results table"
+	@echo "make eval-retrieval  recall@5 only, no Claude calls"
+	@echo 'make ask Q="..."     ask one question from the terminal'
+
+setup:
+	python3 -m venv .venv
+	$(PIP) install -q --upgrade pip
+	$(PIP) install -q -e ".[dev]"
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example: add your API keys")
+
+data:
+	$(PY) -m ops_copilot.generate_data
+
+index:
+	$(PY) -m ops_copilot.ingest --reset
+
+serve:
+	$(PY) -m uvicorn ops_copilot.api:app --host 0.0.0.0 --port 8000 --reload
+
+test:
+	$(PY) -m pytest -q
+
+eval:
+	$(PY) eval/run_eval.py
+
+eval-retrieval:
+	$(PY) eval/run_eval.py --retrieval-only
+
+ask:
+	$(PY) -m ops_copilot.cli "$(Q)"
+
+clean:
+	rm -rf data/ops.db logs eval/results .pytest_cache
