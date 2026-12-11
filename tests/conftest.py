@@ -1,6 +1,6 @@
 """Test fixtures. Tests never touch the network: Claude is mocked and retrieval uses the local backend."""
 
-# In plain English: shared setup for all tests. Tests never touch the internet: Claude is
+# Shared setup for all tests. Tests never touch the internet: Claude is
 # replaced by a fake that returns pre-written replies, and search runs offline.
 from __future__ import annotations
 

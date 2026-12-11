@@ -10,7 +10,7 @@ Usage:
   python eval/run_eval.py --no-judge         # skip the judge model
 """
 
-# In plain English: the report card. It asks the agent 25 questions with known answers and
+# Evaluation report: it asks the agent 25 questions with known answers and
 # measures: did it find the right documents, was the answer correct and supported by evidence,
 # did it use the right tools, how long did it take, and what did it cost.
 from __future__ import annotations

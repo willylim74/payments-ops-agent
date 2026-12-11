@@ -1,6 +1,6 @@
 """Token usage to US$ cost, and the JSONL request log."""
 
-# In plain English: this file turns token counts into money, and writes one line per
+# This file turns token counts into money, and writes one line per
 # question to a log file so every request's cost can be audited later.
 from __future__ import annotations
 

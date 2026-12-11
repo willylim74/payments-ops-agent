@@ -1,6 +1,6 @@
 """Load and validate config.yaml. Every tunable in the project comes from here."""
 
-# In plain English: this file reads config.yaml (the project's settings file) and checks
+# This file reads config.yaml (the project's settings file) and checks
 # that every setting is present and has the right type before the rest of the program uses it.
 # If a setting is missing or misspelled, the program stops early with a clear error.
 from __future__ import annotations

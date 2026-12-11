@@ -9,7 +9,7 @@ A response that is not a real PDF (for example an HTML maintenance or block page
 rejected and nothing is written, so ingest never sees a fake ".pdf".
 """
 
-# In plain English: downloads three public MAS regulation PDFs and checks each one really is a PDF.
+# Downloads three public MAS regulation PDFs and checks each one really is a PDF.
 from __future__ import annotations
 
 import argparse

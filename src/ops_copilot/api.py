@@ -3,7 +3,7 @@
 Run: uvicorn ops_copilot.api:app --reload  (or `make serve`)
 """
 
-# In plain English: this file turns the agent into a small web service. Other systems (a
+# This file turns the agent into a small web service. Other systems (a
 # web page, n8n, curl) send a question over HTTP to /ask and get a JSON answer back.
 # FastAPI also generates an interactive test page at http://localhost:8000/docs.
 from __future__ import annotations

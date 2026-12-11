@@ -7,7 +7,7 @@ demo and the eval questions have known answers.
 Usage: python -m ops_copilot.generate_data
 """
 
-# In plain English: creates a fake but realistic data set for a fictional exchange: customers,
+# Creates a fake but realistic data set for a fictional exchange: customers,
 # their bank accounts and wallets, 2,000 transactions and risk alerts. "Seeded" random numbers
 # mean everyone who runs it gets exactly the same data, so the eval answers never change.
 from __future__ import annotations
