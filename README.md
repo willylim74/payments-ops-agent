@@ -27,7 +27,7 @@ flowchart LR
 
 ## Quick start
 
-Needs Python 3.11+, `make`, an Anthropic API key and a Pinecone API key (the free Starter plan is enough). On Windows, run it in WSL.
+Needs Python 3.11+, `make`, an Anthropic API key and a Pinecone API key (the free Starter plan is enough). On Windows, use the PowerShell steps below.
 
 ```bash
 make setup          # .venv, dependencies, and .env copied from .env.example
@@ -41,6 +41,24 @@ make serve          # http://localhost:8000/docs
 ```bash
 curl -s localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question": "Why is W-1042 on hold, and what should ops do next?"}' | jq
+```
+
+### Windows (PowerShell, no make)
+
+```powershell
+git clone https://github.com/willylim74/payments-ops-agent.git
+cd payments-ops-agent
+py -3.12 -m venv .venv
+Set-ExecutionPolicy -Scope Process Bypass   # lets this window run the activate script
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+Copy-Item .env.example .env; notepad .env   # paste both keys, save
+python -m pytest -q
+python -m ops_copilot.generate_data
+python -m ops_copilot.ingest --reset
+python -m ops_copilot.cli "Why is W-1042 on hold, and what should ops do next?"
+python eval\run_eval.py
+python -m uvicorn ops_copilot.api:app --port 8000
 ```
 
 No Pinecone key, or no network on the day? Set `retrieval.backend: local` in `config.yaml`: the same chunks are searched with an in-memory BM25 index, and nothing else changes.

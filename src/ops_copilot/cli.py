@@ -9,6 +9,8 @@ from .agent import Agent
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):  # Windows consoles default to cp1252; citations use "§"
+        sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) < 2:
         raise SystemExit('usage: python -m ops_copilot.cli "your question"')
     r = Agent().ask(" ".join(sys.argv[1:]))
