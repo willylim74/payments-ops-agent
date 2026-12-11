@@ -127,6 +127,32 @@ The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_c
 | `query_transactions(txn_id, customer_id, txn_type, status, hold_reason, asset, min/max_amount_sgd, start/end_date, group_by, order_by, limit)` | Rows (newest or largest first) or grouped counts and SGD totals; linked risk flags when a `txn_id` is given | Enum and regex validation, parameterised SQL, `group_by` and `order_by` from fixed whitelists, max 25 rows |
 | `get_risk_summary(customer_id)` | Profile, open/escalated flags, flags cleared in 12 months, 30-day activity, held payments, new destinations | No restricted fields exist in the data the tool can read |
 
+### The same tools over MCP
+
+`src/ops_copilot/mcp_server.py` offers these three tools, plus `triage_withdrawal` (the same fixed routing rules n8n uses), as an MCP server. Any MCP client, such as Claude Code or Claude Desktop, can then use HDX's procedures and data directly. The client's own model does the reasoning, so the server makes no Claude calls and costs nothing. All four tools are marked read-only and go through the same validation as the agent's tools. It needs `data/ops.db` (`python -m ops_copilot.generate_data`) and, for Pinecone search, the keys in `.env`.
+
+**Claude Code.** The repo has a `.mcp.json`, so start Claude Code from the repo folder with the venv active, and approve `payments-ops-copilot` when asked:
+
+```bash
+source .venv/Scripts/activate     # Git Bash on Windows (macOS/Linux: source .venv/bin/activate)
+claude                            # then /mcp shows the server and its 4 tools
+```
+
+Then ask, for example: *"Using the payments-ops-copilot tools, which held withdrawals must go to Compliance L2, and what does the procedure say L1 must not do?"*
+
+**Claude Desktop.** Settings, Developer, Edit Config, then add this (with your own path to the repo) and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "payments-ops-copilot": {
+      "command": "C:\\path\\to\\payments-ops-agent\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "ops_copilot.mcp_server"]
+    }
+  }
+}
+```
+
 ## The data
 
 Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's reference answers are stable.
@@ -231,6 +257,7 @@ src/ops_copilot/
   demo.py                starts the API and the chat page together (run.sh --local calls it)
   ui_client.py           HTTP client for the chat page
   n8n_client.py          HTTP client for the chat page's "Flag to n8n" panel
+  mcp_server.py          the tools as an MCP server for Claude Code / Claude Desktop
 ui/app.py                Streamlit chat page
 n8n/flagged-withdrawal.json   n8n workflow: webhook -> triage -> route -> alert (any channel)
 docker-compose.yml       API + chat page + n8n
