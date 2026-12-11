@@ -109,6 +109,8 @@ def mark(ok: bool) -> str:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):  # Windows consoles default to cp1252; citations use "§"
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", help="comma-separated question ids")
     ap.add_argument("--limit", type=int)

@@ -47,7 +47,7 @@ def connect(settings: Settings | None = None, db_path: str | Path | None = None)
     path = Path(db_path) if db_path else s.path(s.data.db_path)
     if not path.exists():
         raise FileNotFoundError(f"{path} not found. Run `make data` first.")
-    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)  # as_uri: Windows paths and spaces
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA query_only = ON")
     try:
