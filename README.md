@@ -154,6 +154,26 @@ Everything is synthetic and seeded (`seed: 42`, as of 2026-12-10), so the eval's
 
 Each run writes `eval/results/<timestamp>.csv` and a summary JSON, so two runs (for example before and after a chunk-size change) can be compared. `python eval/run_eval.py --retrieval-only` checks recall@5 on the raw questions with no Claude calls.
 
+### How the eval improves the agent
+
+The eval does not tune anything by itself: nothing is trained or fine-tuned, and the model's weights never change. It makes changes measurable. Improvement comes from a loop:
+
+```mermaid
+flowchart LR
+    R[Run 25 fixed questions] --> S[Score each answer<br/>code + judge]
+    S --> D[Diagnose<br/>low scores + judge reasons]
+    D --> C[Change one lever<br/>prompt, tools, retrieval, model]
+    C --> R
+```
+
+1. **Run** the agent on the 25 questions, each with a reference answer.
+2. **Score** each answer. Code measures what it can: recall@5, tool accuracy, latency and cost. The judge (a second Claude call) handles what code cannot: it reads the question, the answer, the reference answer and the evidence the tools returned, then scores faithfulness (is every claim backed by that evidence?) and correctness, and writes a short reason.
+3. **Diagnose** from the low scores and the judge's reasons, which usually point straight at the cause.
+4. **Change one lever**: the system prompt, a tool, retrieval settings (`chunk_tokens`, `top_k`) or the model and effort in `config.yaml`.
+5. **Re-run** and compare with the previous CSV. Keep the change only if scores improve without regressions elsewhere.
+
+A judge is used because "is this answer supported and correct?" cannot be checked with string matching, and grading 25 answers by hand after every change is too slow. It costs about US$0.20 per run. The judge can be wrong too, so its reasons are read and spot-checked: that is how the evidence-truncation bug below was found.
+
 ### Results
 
 Live runs on 11 Dec 2026, `claude-sonnet-5-5` at `effort: medium`, Pinecone backend, all 25 questions:
@@ -168,7 +188,7 @@ Live runs on 11 Dec 2026, `claude-sonnet-5-5` at `effort: medium`, Pinecone back
 | Cost per question | US$0.011 | US$0.014 | < US$0.02 |
 | Cache-hit rate | 72% | 72% | |
 
-What the first run found, and what changed:
+What the first run found, and what changed (one pass of the loop above):
 
 - **Unsupported advice.** The system prompt's "never tip off" rule leaked into answers as an extra closing line that no procedure supported (P1, P8, R4, M1). The rule now limits what the agent suggests, and tipping off is mentioned only when a retrieved procedure says so.
 - **Missed escalation.** M1 missed that two open high-severity flags go to Compliance L2 within 1 business day, and M2/M5 skipped the sanctions and monitoring procedures. The prompt now tells the agent to search each open flag, the escalation rules and the specific procedure (sanctions, PEP, travel rule) after looking up a hold.
