@@ -11,7 +11,7 @@ The demo has three parts:
 The same read-only tools are also offered as an MCP server, so Claude Code or Claude Desktop can use them directly.
 
 ```bash
-./run.sh     # starts the API, the chat page and n8n in Docker, then opens the chat page
+./run.sh     # starts the API, the chat page and n8n in Docker, then opens n8n and the chat page
 ```
 
 ## Demo walkthrough (about 10 minutes)
@@ -100,7 +100,7 @@ cd payments-ops-agent
 3. Builds the app image, but only when there is none yet or the code changed since the last build (a few minutes the first time). Otherwise it says "Image is up to date" and skips the step.
 4. Builds the Pinecone index once (the `ops-copilot` index in us-east-1, about 80 chunks).
 5. Starts three containers: the API, the chat page and n8n.
-6. Waits for each one, with a live counter, until the API, the chat page, n8n and its webhook are all ready. Then it prints the URLs, opens http://localhost:8501 and shows the API's requests as they happen. Ctrl+C stops everything.
+6. Waits for each one, with a live counter, until the API, the chat page, n8n and its webhook are all ready. Then it prints the URLs, opens the n8n workflow (http://localhost:5678) and the chat page (http://localhost:8501) in your browser, and shows the API's requests as they happen. Ctrl+C stops everything.
 
 The demo data (400 customers, 2,000 transactions and risk flags) is generated inside the API container, seeded so every run is the same. Later runs skip the finished steps. `./run.sh --fresh` rebuilds the image and the index. If Windows says permission denied, use `bash run.sh`.
 
