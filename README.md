@@ -97,7 +97,7 @@ cd payments-ops-agent
 
 1. Checks that Docker is installed and running.
 2. Creates `.env` and stops until you paste in `ANTHROPIC_API_KEY` and `PINECONE_API_KEY`. Run `./run.sh` again after saving it.
-3. Builds the app image (a few minutes the first time, seconds after that).
+3. Builds the app image, but only when there is none yet or the code changed since the last build (a few minutes the first time). Otherwise it says "Image is up to date" and skips the step.
 4. Builds the Pinecone index once (the `ops-copilot` index in us-east-1, about 80 chunks).
 5. Starts three containers: the API, the chat page and n8n.
 6. Waits for each one, with a live counter, until the API, the chat page, n8n and its webhook are all ready. Then it prints the URLs, opens http://localhost:8501 and shows the API's requests as they happen. Ctrl+C stops everything.

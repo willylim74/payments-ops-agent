@@ -2,7 +2,7 @@
 # Payments Ops Copilot: start everything from a cold start with one command.
 #
 #   ./run.sh              API + chat page + n8n in Docker, with progress, then opens the chat page
-#   ./run.sh --fresh      also rebuild the images, the demo data and the search index
+#   ./run.sh --fresh      also rebuild the image from scratch, the demo data and the search index
 #   ./run.sh --local      no Docker: API + chat page from a Python venv (no n8n)
 #
 # Works in Git Bash on Windows, and on macOS and Linux. Each step is skipped when it is
@@ -137,11 +137,27 @@ step "API keys (.env)"
 check_env
 say "OK."
 
-step "Building the app image (first time takes a few minutes)"
+# The image is rebuilt only when the code inside it changed. A fingerprint of those files is
+# stored on the image as a label, and compared on every run.
+step "App image"
+IMAGE=payments-ops-copilot:local
+hash_cmd() { if command -v sha1sum >/dev/null 2>&1; then sha1sum; else shasum; fi; }
+SRC_HASH=$(find Dockerfile pyproject.toml config.yaml src ui prompts data/docs -type f \
+             ! -path '*__pycache__*' ! -name '*.pyc' 2>/dev/null | LC_ALL=C sort \
+           | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done | hash_cmd | cut -c1-12)
+export SRC_HASH
+BUILT_HASH=$(docker image inspect -f '{{ index .Config.Labels "ops-copilot.src-hash" }}' "$IMAGE" 2>/dev/null || true)
 if [[ $FRESH == 1 ]]; then
-  docker compose build --no-cache
+  say "Rebuilding from scratch (--fresh) ..."
+  docker compose build --no-cache api
+elif [[ -z "$BUILT_HASH" ]]; then
+  say "No image yet. Building it (the first time takes a few minutes) ..."
+  docker compose build api
+elif [[ "$BUILT_HASH" == "$SRC_HASH" ]]; then
+  say "Image is up to date ($IMAGE, code $SRC_HASH). Skipping the build."
 else
-  docker compose build
+  say "The code changed since the last build. Rebuilding (only the changed layers) ..."
+  docker compose build api
 fi
 
 # The index lives in Pinecone, so it is built once and remembered with a stamp file.
