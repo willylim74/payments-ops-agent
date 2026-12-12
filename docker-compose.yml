@@ -3,7 +3,11 @@
 #   ./scripts/flag_withdrawal.sh W-1042   sends a flagged-withdrawal event to the n8n webhook
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        SRC_HASH: ${SRC_HASH:-unknown}     # run.sh passes a fingerprint of the code, to skip needless rebuilds
+    image: payments-ops-copilot:local    # one image, shared by api and ui
     env_file: .env                       # ANTHROPIC_API_KEY, PINECONE_API_KEY
     ports: ["8000:8000"]
     volumes:
@@ -15,7 +19,7 @@ services:
       retries: 20
 
   ui:
-    build: .
+    image: payments-ops-copilot:local    # built by the api service
     command: ["python", "-m", "streamlit", "run", "ui/app.py", "--server.address", "0.0.0.0",
               "--server.port", "8501", "--server.headless", "true", "--browser.gatherUsageStats", "false"]
     environment:
