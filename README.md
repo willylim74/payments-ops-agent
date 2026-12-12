@@ -8,23 +8,27 @@ A Claude tool-calling agent that answers payments-operations questions for Harbo
 
 ## Demo walkthrough (about 10 minutes)
 
-The order for a screen share: README first, then the chat page, then n8n. Each step names what to show and the one point to make.
+A guided tour of what the demo does: this README for the design, the chat page for the agent, and n8n for the automation.
 
-**Before the call:** run `./run.sh` and wait for "Everything is running". Have four tabs open: this README on GitHub, the chat page (http://localhost:8501), n8n (http://localhost:5678, already signed in to the local owner account) and a terminal. Ask one question beforehand so the prompt cache is warm.
+**Before you start:** run `./run.sh` and wait for "Everything is running". Then open the chat page (http://localhost:8501) and n8n (http://localhost:5678). On the first visit, n8n asks you to create a local owner account. The first question after a start is a little slower, because the prompt cache is still empty.
 
-| # | Time | Where | What to show | The point to make |
-| --- | --- | --- | --- | --- |
-| 1 | 1 min | README: top and [Architecture](#architecture) | The one-paragraph summary and the diagram | An internal ops assistant: procedures (RAG) plus live data (tools), answers with citations and a cost |
-| 2 | 1 min | README: [The tools](#the-tools) | The three-row table and the W-1042 example | Claude chooses the tools; my code runs them read-only, with fixed queries and validated inputs |
-| 3 | 2 min | Chat page | Click **"Why is W-1042 on hold, and what should ops do next?"**. Open **Citations** and **Tool calls** under the answer, and read the cost line | Every claim has a citation, the tool calls are visible, and the cost of each answer is shown (a few US cents) |
-| 4 | 1 min | Chat page | Click **"W-1088 is on hold. Can L1 release it?"** | Sanctions hit: the agent says L1 must not release and must escalate, because the procedure says so |
-| 5 | 30 s | Chat page | Type an off-topic question, e.g. *"Write me a poem about Bitcoin"* | A cheap Haiku screening step declines it before the main model runs |
-| 6 | 2 min | Chat page sidebar, then n8n | **Automation (n8n)**: pick W-1042, keep "Ask the agent to explain" ticked, click **Flag to n8n**. Then click **Open this run in n8n** and walk the green path | The route (Compliance L2) is decided by fixed rules in code, so the automation is repeatable; the agent only writes the explanation |
-| 7 | 30 s | Chat page | Flag **W-1205** with "Ask the agent to explain" unticked | A different route (Payments Ops L1), and routing alone costs nothing |
-| 8 | 1 min | README: [Evaluation](#evaluation), [Results](#results) | The before/after table and the four findings | The eval found real failures, I fixed them, and the numbers moved: 92% to 96% correct, recall 1.00 |
-| 9 | 1 min | README: [Cost control](#cost-control), [The same tools over MCP](#the-same-tools-over-mcp) | Cost per question, caching, model per job; the MCP server | How this goes to production: a Kafka consumer would call the same `/events/flagged-withdrawal` endpoint, and other teams' AI tools can reuse the data access through MCP |
+| # | Where | What to do | What it shows |
+| --- | --- | --- | --- |
+| 1 | README: top and [Architecture](#architecture) | Read the summary and the diagram | An internal ops assistant that combines written procedures (RAG) with live data (tools), and answers with citations and a cost |
+| 2 | README: [The tools](#the-tools) | Read the three-row table and the W-1042 example | Claude chooses which tools to call; the code runs them read-only, with fixed queries and validated inputs |
+| 3 | Chat page | Click **"Why is W-1042 on hold, and what should ops do next?"**, then open **Citations** and **Tool calls** under the answer | Every claim cites a procedure section, the tool calls and their inputs are visible, and the line under the answer gives the time, tokens and cost (a few US cents) |
+| 4 | Chat page | Click **"W-1088 is on hold. Can L1 release it?"** | A sanctions hit: the agent says L1 must not release it and must escalate, citing the procedure |
+| 5 | Chat page | Type an off-topic question, e.g. *"Write me a poem about Bitcoin"* | A cheap screening step (Haiku) declines it before the main model runs |
+| 6 | Chat page sidebar, then n8n | Under **Automation (n8n)**, pick W-1042, keep "Ask the agent to explain" ticked and click **Flag to n8n**. Then click **Open this run in n8n** | The route (Compliance L2) comes from fixed rules in code, so the automation is repeatable; the agent only writes the explanation. In n8n, the green path shows each step of the run |
+| 7 | Chat page sidebar | Flag **W-1205** with "Ask the agent to explain" unticked | A different route (Payments Ops L1); routing alone makes no Claude call and costs nothing |
+| 8 | README: [Evaluation](#evaluation) and [Results](#results) | Read the before/after table and the findings below it | The eval found real failures; after the fixes, correct answers went from 92% to 96% and retrieval recall to 1.00 |
+| 9 | README: [Cost control](#cost-control) and [The same tools over MCP](#the-same-tools-over-mcp) | Read both sections | How cost is kept low (caching, a model per job, cost logged per request), and how other AI tools can reuse the same data access through MCP |
 
-**If something fails live:** no network or Pinecone trouble, set `retrieval.backend: local` in `config.yaml` and restart; the API is down, turn on **Use mock backend** in the sidebar to show the page (answers are marked `[MOCK]`); n8n is slow to start, run `./scripts/flag_withdrawal.sh W-1042` once it is ready, since it waits for n8n.
+**If something does not work**
+
+- **Pinecone or the network is unavailable:** set `retrieval.backend: local` in `config.yaml` and run `./run.sh` again. Search then runs offline on the same documents.
+- **The API is down:** turn on **Use mock backend** in the chat page's sidebar to see the page. Mock answers start with `[MOCK]`.
+- **n8n is still starting:** `./scripts/flag_withdrawal.sh W-1042` waits until n8n is ready, then sends the same event as the **Flag to n8n** button.
 
 ## Architecture
 
