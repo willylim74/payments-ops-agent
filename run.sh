@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Payments Ops Copilot: start everything from a cold start with one command.
 #
-#   ./run.sh              API + chat page + n8n in Docker, with progress, then opens the chat page
+#   ./run.sh              API + chat page + n8n in Docker, with progress, then opens n8n and the chat page
 #   ./run.sh --fresh      also rebuild the image from scratch, the demo data and the search index
 #   ./run.sh --local      no Docker: API + chat page from a Python venv (no n8n)
 #
@@ -207,6 +207,9 @@ cat <<'EOF'
   Press Ctrl+C here to stop everything. API requests are shown below.
 
 EOF
+# n8n opens on the triage workflow (or its sign-in page); the chat page opens last so it is in front.
+open_browser "http://localhost:5678/workflow/OpsCopilotTriage"
+sleep 1
 open_browser "http://localhost:8501"
 
 stop_all() {
