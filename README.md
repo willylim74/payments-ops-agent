@@ -1,6 +1,14 @@
 # Payments Ops Copilot
 
-A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$. An evaluation suite measures retrieval, answer quality, tool choice, latency and cost on 25 fixed questions.
+A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$.
+
+The demo has three parts:
+
+- **Chat page (Streamlit):** an ops analyst asks questions and sees each answer with its citations, tool calls and cost.
+- **Automation (n8n):** when a withdrawal is flagged and held, an n8n workflow sends it to the API, which routes it to Compliance L2, the KYC team or Payments Ops L1 using fixed rules from the procedures. The agent explains the hold and next steps, and n8n builds the alert for that team. It can be triggered from the chat page or a script.
+- **Evaluation:** a suite of 25 fixed questions measures retrieval, answer quality, tool choice, latency and cost.
+
+The same read-only tools are also offered as an MCP server, so Claude Code or Claude Desktop can use them directly.
 
 ```bash
 ./run.sh     # starts the API, the chat page and n8n in Docker, then opens the chat page
