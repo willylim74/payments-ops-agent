@@ -121,11 +121,62 @@ The page holds no agent logic: it is an HTTP client like curl or n8n (`src/ops_c
 
 ## The tools
 
-| Tool | What it does | Guard rails |
+The agent never touches the documents or the database directly. It has three tools. Claude reads each tool's description, decides which ones to call and with what inputs, and our Python code runs the call and sends the result back. Claude then writes the answer from those results. All three tools only read; none can change anything.
+
+| Tool | Question it answers | Data it reads |
 | --- | --- | --- |
-| `search_docs(query, source_set)` | Top 5 chunks from HDX procedures (and MAS guidance PDFs if loaded), each with a citation like `withdrawal-holds.md § Release` | Citations in the answer are checked against what was actually retrieved; unknown ones are dropped |
-| `query_transactions(txn_id, customer_id, txn_type, status, hold_reason, asset, min/max_amount_sgd, start/end_date, group_by, order_by, limit)` | Rows (newest or largest first) or grouped counts and SGD totals; linked risk flags when a `txn_id` is given | Enum and regex validation, parameterised SQL, `group_by` and `order_by` from fixed whitelists, max 25 rows |
-| `get_risk_summary(customer_id)` | Profile, open/escalated flags, flags cleared in 12 months, 30-day activity, held payments, new destinations | No restricted fields exist in the data the tool can read |
+| `search_docs` | "What does the procedure say?" | 14 HDX procedure documents (+ MAS PDFs) in Pinecone |
+| `query_transactions` | "What happened to this payment?" / "How many…?" | `transactions` and `risk_flags` tables in SQLite |
+| `get_risk_summary` | "How risky is this customer?" | `customers`, `risk_flags`, `transactions`, `destinations` tables |
+
+A typical question uses all three. For *"Why is W-1042 on hold, and what should ops do next?"* the agent looks up W-1042 (`query_transactions`), sees it belongs to C-0311 and pulls that customer's risk picture (`get_risk_summary`), then searches the procedures for what to do (`search_docs`).
+
+### 1. `search_docs`: search the procedures
+
+**Inputs:** `query` (plain English, e.g. "escalate a withdrawal with two high-severity flags") and `source_set` (`procedures`, `mas` or `all`).
+
+**How it works**
+
+1. **Prepared once, at indexing time** (`python -m ops_copilot.ingest`): each procedure is split at its `##` headings into sections of up to about 500 words (50-word overlap for long sections). Each piece starts with its document title and section name so it makes sense on its own. MAS PDFs are split by page. The pieces are uploaded to a Pinecone index, which turns each into an embedding (a list of numbers that captures meaning) with its built-in `llama-text-embed-v2` model.
+2. **At question time:** Pinecone turns the query into an embedding the same way and returns the pieces whose meaning is closest, so "two red flags" can find text that says "two high-severity alerts". With `all`, it searches the procedures and the MAS collection and keeps the best 5 overall.
+3. Each result comes back with its text, a relevance score and a **citation** such as `withdrawal-holds.md § Escalate to Compliance`.
+
+**Example:** "escalate a withdrawal with two high-severity flags" returns `withdrawal-holds.md § Escalate to Compliance` first, then `aml-transaction-monitoring.md § Handling by severity` and `withdrawal-holds.md § Service levels`.
+
+**Guard rails:** the agent must cite the passages it used. After it answers, the code checks every citation against what was actually retrieved and drops any it made up. With `retrieval.backend: local` in `config.yaml`, the same pieces are searched by keyword (BM25) instead, with no key or network.
+
+### 2. `query_transactions`: look up or count transactions
+
+**Inputs:** any mix of filters, all optional: `txn_id`, `customer_id`, `txn_type` (deposit, withdrawal, trade), `status` (e.g. `held`), `hold_reason`, `asset`, minimum/maximum amount in SGD, start/end date. Plus `group_by` (none, status, type, asset, rail, hold reason or day), `order_by` (newest or largest) and `limit`.
+
+**How it works**
+
+1. **Check every input.** IDs must match a pattern (`W-1042`, `C-0311`), choices must come from fixed lists, dates must be real dates, amounts must be numbers. Anything else is rejected with a clear message that Claude can fix and retry.
+2. **Build the query from fixed pieces.** Each filter adds a ready-made condition like `status = ?`; the values travel separately, so nothing Claude sends can become SQL. Sorting and grouping are also picked from fixed lists.
+3. **Run it on a read-only connection** and return the number of matches and their SGD total, then either the rows (at most 25) or, with `group_by`, a count and total per group.
+4. **For a single transaction,** it also returns the risk flags raised on it.
+
+**Example:** `txn_id = W-1042` returns one held USDT withdrawal of S$18,556.50 to a wallet, held for `LARGE_WITHDRAWAL, NEW_DESTINATION, KYC_REFRESH_DUE`, with its flags: TM-01 (large amount, medium), TM-03 (wallet added 18 hours before, high) and TM-05 (S$19,000 deposited, converted to USDT and withdrawn the same day, high). `status = held, group_by = hold_reason` answers "what is on hold and why": 6 withdrawals, S$92,123 in total, 3 of them large withdrawals.
+
+### 3. `get_risk_summary`: one customer's risk picture
+
+**Input:** `customer_id`, e.g. `C-0311`.
+
+**How it works**
+
+1. Check the ID's format and that the customer exists.
+2. Fix "today" to the data's date (10 Dec 2026, in `config.yaml`), so answers are the same every run, and work out the last 30 days and the last 12 months.
+3. Run six read-only queries and return them together:
+   - **profile:** country, occupation, KYC status and tier, last KYC review, PEP (politically exposed person), risk rating and score
+   - **open or escalated flags**
+   - **flags cleared in the last 12 months** (past alerts that were reviewed)
+   - **activity in the last 30 days:** count and SGD total per type
+   - **transactions on hold now**
+   - **payout destinations added in the last 30 days** (a new wallet just before a large withdrawal is a classic warning sign)
+
+**Example:** C-0311 is a freelance consultant with KYC `refresh_due`, risk rating high (78), open flags TM-01, TM-03, TM-05 and KYC-REFRESH, one deposit, one trade and one withdrawal of about S$18.5k each in 30 days, W-1042 on hold, and a wallet added on 7 Dec.
+
+**What it does not do:** it does not calculate risk. The rating and score are stored fields; in a real company they would come from the compliance team's scoring model. The tool gathers the facts in one call so the agent does not need five separate lookups.
 
 ### The same tools over MCP
 
