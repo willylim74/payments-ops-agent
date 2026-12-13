@@ -63,6 +63,11 @@ def render_triage(run: TriageRun, link: str) -> None:
 
 def render_n8n_panel() -> None:
     st.subheader("Automation (n8n)")
+    # The hosted demo runs the chat page and API only; n8n is part of the local Docker version.
+    if os.environ.get("OPS_COPILOT_HOSTED"):
+        st.info("This hosted copy runs the chat page only. The n8n automation runs in the local "
+                "version (`./run.sh`); the README shows how it works.")
+        return
     n8n = n8n_client()
     if not n8n.ready():
         st.info("n8n is not running. Start everything with `./run.sh` to use this panel.")
@@ -124,7 +129,9 @@ def render_sidebar(health) -> None:
         st.subheader("API")
         st.toggle("Use mock backend", key="use_mock",
                   help="Shows the page without the API. Answers are placeholders labelled [MOCK].")
-        st.text_input("API base URL", key="api_base_url", disabled=st.session_state.use_mock)
+        # On the public copy, visitors must not point the server at other URLs.
+        if not os.environ.get("OPS_COPILOT_HOSTED"):
+            st.text_input("API base URL", key="api_base_url", disabled=st.session_state.use_mock)
         if st.session_state.use_mock:
             st.warning("Mock mode: answers are placeholders, not real.")
         elif not health.ok:
