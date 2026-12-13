@@ -1,6 +1,6 @@
 # Payments Ops Copilot
 
-**Live demo: [payments-ops-copilot.onrender.com](https://payments-ops-copilot.onrender.com)** (chat page only, up to 40 questions a day; the first visit after a quiet spell takes about a minute to wake up)
+**Live demo: [payments-ops-copilot.onrender.com](https://payments-ops-copilot.onrender.com)** (chat page only, up to 40 questions a day; the first visit after a quiet spell takes about a minute to wake up). The n8n automation runs in the local version; [see it in action](#automation-with-n8n).
 
 A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$.
 
@@ -366,6 +366,10 @@ tests/                   pytest with a mocked Anthropic client
 ## Automation with n8n
 
 A monitoring system holds a withdrawal and calls a webhook. n8n asks the API to triage it, decides where it goes, and sends the alert to the right team. No messaging account is needed for the demo: the alert shows in the n8n run view and in the webhook reply.
+
+![Flagging W-1042 from the chat page, then opening the n8n run](docs/flag-to-n8n.gif)
+
+*W-1042 is flagged from the chat page; n8n routes it to Compliance L2 and the run view shows the path it took. (Recorded with "Ask the agent to explain" off, so no Claude call is made.)*
 
 ```mermaid
 flowchart LR
