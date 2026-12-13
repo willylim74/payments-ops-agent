@@ -8,6 +8,9 @@ Run: uvicorn ops_copilot.api:app --reload  (or `make serve`)
 # FastAPI also generates an interactive test page at http://localhost:8000/docs.
 from __future__ import annotations
 
+import os
+import threading
+from datetime import date
 from functools import lru_cache
 from typing import Any
 
@@ -56,6 +59,44 @@ def get_agent() -> Agent:
     return Agent()
 
 
+# Spend guard for a public copy of the demo. OPS_COPILOT_DAILY_LIMIT caps how many questions per
+# day may call Claude (unset or 0 = no cap, the default for local runs). The count lives in memory
+# and resets at midnight UTC or on restart; the Anthropic Console spend limit is the hard backstop.
+_quota_lock = threading.Lock()
+_quota: dict[str, Any] = {"day": None, "used": 0}
+
+
+def daily_limit() -> int:
+    try:
+        return max(int(os.environ.get("OPS_COPILOT_DAILY_LIMIT", "0")), 0)
+    except ValueError:
+        return 0
+
+
+def take_quota() -> None:
+    limit = daily_limit()
+    if not limit:
+        return
+    with _quota_lock:
+        today = date.today().isoformat()
+        if _quota["day"] != today:
+            _quota.update(day=today, used=0)
+        if _quota["used"] >= limit:
+            raise HTTPException(status_code=429, detail=(
+                f"This public demo has used its {limit} questions for today. "
+                "Please try again tomorrow, or run it locally with ./run.sh."))
+        _quota["used"] += 1
+
+
+def quota_status() -> dict[str, Any] | None:
+    limit = daily_limit()
+    if not limit:
+        return None
+    with _quota_lock:
+        used = _quota["used"] if _quota["day"] == date.today().isoformat() else 0
+    return {"limit": limit, "used": used}
+
+
 # A quick 'are you alive?' check for monitoring: no AI call, no cost.
 @app.get("/health")
 def health() -> dict[str, Any]:
@@ -65,12 +106,14 @@ def health() -> dict[str, Any]:
         "agent_model": s.models.agent,
         "retrieval_backend": s.retrieval.backend,
         "db_present": s.path(s.data.db_path).exists(),
+        "daily_quota": quota_status(),
     }
 
 
 # The main endpoint. 'Depends(get_agent)' lets tests swap in an agent with a fake Claude client.
 @app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest, agent: Agent = Depends(get_agent)) -> dict[str, Any]:
+    take_quota()
     try:
         result = agent.ask(req.question)
     # Missing database -> 503 'service unavailable'; any upstream API problem -> 502 'bad gateway'.
@@ -115,6 +158,7 @@ def flagged_withdrawal(event: FlaggedWithdrawal, agent: Agent = Depends(get_agen
         raise HTTPException(status_code=503, detail=str(e)) from e
     out.update(answer=None, citations=[], cost_usd=0.0, request_id=None)
     if event.explain:
+        take_quota()
         try:
             result = agent.ask(f"Why is {txn_id} on hold, and what should ops do next?").to_dict()
         except Exception as e:

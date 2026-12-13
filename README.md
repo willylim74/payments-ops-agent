@@ -143,6 +143,16 @@ python -m ops_copilot.ingest --reset
 python -m ops_copilot.demo                  # API + chat page together; Ctrl+C stops both
 ```
 
+### Hosted demo (Render, free)
+
+`render.yaml` deploys the chat page and the API as one free [Render](https://render.com) web service. n8n stays in the local Docker version.
+
+1. In Render, choose **New > Blueprint** and pick this repository.
+2. Paste `ANTHROPIC_API_KEY` and `PINECONE_API_KEY` when Render asks for them. The Pinecone index must already exist (`./run.sh` creates it once).
+3. Wait for the build, then open the `onrender.com` link.
+
+`scripts/start_hosted.sh` starts the API on an internal port and the chat page on Render's port. On the hosted copy the API is not reachable from outside, the API URL box and the n8n panel are hidden, and at most `OPS_COPILOT_DAILY_LIMIT` questions a day (40 by default) call Claude; after that the page says the limit is reached. A free service sleeps after 15 minutes without visitors, so the first visit after that takes about a minute.
+
 ## Chat page
 
 `./run.sh` (or `python -m ops_copilot.demo`) opens a Streamlit page at http://localhost:8501 that calls `POST /ask`. Under each answer it shows latency, tool rounds, model, tokens, cache-hit rate and US$ cost, with the citations and tool calls (and their inputs) in expandable sections. The sidebar shows API health, offers example questions from `config.yaml` and keeps a running cost for the session.
@@ -317,6 +327,7 @@ Still open: P3 leaves out the unhosted-wallet ownership proof, and p95 latency i
 - **Right model per step.** `claude-haiku-5-5` (US$0.10 / 0.50 per 1M tokens) screens each question; `claude-sonnet-5-5` runs the agent at `effort: medium`.
 - **Hard limits.** Max 5 tool rounds (the last round forces an answer), `max_tokens` in config, top_k 5, rows capped at 25.
 - **Per-request log.** `logs/requests.jsonl` has request id, model, input / cache-read / cache-write / output tokens, tool calls, latency and US$ cost. `/ask` returns the cost too.
+- **Public demo cap.** `OPS_COPILOT_DAILY_LIMIT` caps the questions per day that call Claude (HTTP 429 after that). It is off for local runs and set to 40 on the hosted copy; a monthly spend limit in the Anthropic Console is the hard backstop.
 - **Refusal fallback.** With `refusal_fallback: true`, a safety decline is re-run server-side on the fallback model the API picks (`fallbacks: "default"`).
 
 ## Repo layout

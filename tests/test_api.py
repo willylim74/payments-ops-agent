@@ -49,3 +49,20 @@ def test_ask_upstream_error_is_502():
     fake = FakeClient(guard_responses=[guard_ok()], agent_responses=[boom])
     r = make_client(Agent(client=fake)).post("/ask", json={"question": "anything at all"})
     assert r.status_code == 502
+
+
+# The public demo caps how many questions per day may call Claude; local runs have no cap.
+def test_daily_limit_returns_429(monkeypatch):
+    monkeypatch.setenv("OPS_COPILOT_DAILY_LIMIT", "1")
+    monkeypatch.setitem(api._quota, "day", None)
+    fake = FakeClient(guard_responses=[guard_ok()], agent_responses=[response([text_block("The FAST fee is S$1.00.")])])
+    c = make_client(Agent(client=fake))
+    assert c.post("/ask", json={"question": "What is the FAST withdrawal fee?"}).status_code == 200
+    r = c.post("/ask", json={"question": "What is the FAST withdrawal fee?"})
+    assert r.status_code == 429 and "1 questions for today" in r.json()["detail"]
+    assert c.get("/health").json()["daily_quota"] == {"limit": 1, "used": 1}
+
+
+def test_no_limit_by_default(monkeypatch):
+    monkeypatch.delenv("OPS_COPILOT_DAILY_LIMIT", raising=False)
+    assert api.daily_limit() == 0 and api.quota_status() is None

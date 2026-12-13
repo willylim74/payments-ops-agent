@@ -1,0 +1,20 @@
+# Render Blueprint for the public demo: one free web service with the chat page and the API.
+# Render: New > Blueprint > pick this repo. Paste the two keys when Render asks for them.
+# Free services sleep after 15 minutes without visitors; the first visit after that takes about a minute.
+services:
+  - type: web
+    name: payments-ops-copilot
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerCommand: ./scripts/start_hosted.sh
+    healthCheckPath: /_stcore/health
+    autoDeploy: true
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false            # Render asks for the value; it is never stored in the repo
+      - key: PINECONE_API_KEY
+        sync: false
+      - key: OPS_COPILOT_DAILY_LIMIT
+        value: "40"            # questions per day that may call Claude (about US$0.60 at US$0.015 each)
