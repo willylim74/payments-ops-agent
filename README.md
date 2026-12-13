@@ -1,5 +1,7 @@
 # Payments Ops Copilot
 
+**Live demo: [payments-ops-copilot.onrender.com](https://payments-ops-copilot.onrender.com)** (chat page only, up to 40 questions a day; the first visit after a quiet spell takes about a minute to wake up)
+
 A Claude tool-calling agent that answers payments-operations questions for Harbourfront Digital Exchange (HDX), a fictional Singapore digital-asset exchange. It combines internal procedures and public MAS guidance (RAG on a Pinecone integrated index) with live transaction data (SQLite), and every answer comes back with citations, the tools it called, token usage and its cost in US$.
 
 The demo has three parts:

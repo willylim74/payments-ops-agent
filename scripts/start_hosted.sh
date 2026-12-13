@@ -21,4 +21,4 @@ for _ in range(60):
 PY
 
 exec python -m streamlit run ui/app.py --server.address 0.0.0.0 --server.port "$PORT" \
-  --server.headless true --browser.gatherUsageStats false
+  --server.headless true --browser.gatherUsageStats false --client.toolbarMode minimal
