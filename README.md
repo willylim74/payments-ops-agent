@@ -42,44 +42,11 @@ A guided tour of what the demo does: this README for the design, the chat page f
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U[Ops analyst / n8n workflow] -->|POST /ask or /events| API[FastAPI]
-    API --> G{Guard<br/>claude-haiku-5-5}
-    G -->|restricted data / off topic| R[Canned refusal]
-    G -->|ops question| A[Agent loop<br/>claude-sonnet-5-5<br/>max 5 tool rounds]
-    A -->|search_docs| P[(Pinecone integrated index<br/>llama-text-embed-v2)]
-    A -->|query_transactions| DB[(SQLite, read-only<br/>fixed SQL)]
-    A -->|get_risk_summary| DB
-    A --> L[logs/requests.jsonl<br/>tokens, cache, cost, latency]
-    A -->|answer + citations + cost| API
-```
+![Architecture: FastAPI, Haiku guard, Sonnet agent loop, Pinecone and SQLite tools, request log](docs/diagrams/architecture.png)
 
 ### How one question is answered
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant U as Ops analyst
-    participant API as FastAPI /ask
-    participant H as Guard (Haiku)
-    participant S as Agent (Sonnet)
-    participant DB as SQLite
-    participant PC as Pinecone
-    U->>API: Why is W-1042 on hold, and what should ops do next?
-    API->>H: Is this an ops question?
-    H-->>API: yes
-    API->>S: question + cached system prompt and tools
-    par facts first
-        S->>DB: query_transactions(txn_id=W-1042)
-        S->>DB: get_risk_summary(C-0311)
-    end
-    DB-->>S: 3 hold reasons, flags TM-01/03/05, KYC refresh_due
-    S->>PC: search_docs(escalation rules for two high flags)
-    PC-->>S: withdrawal-holds.md, aml-transaction-monitoring.md chunks
-    S-->>API: answer with numbered steps, owners, deadline, citations
-    API-->>U: answer + citations + tokens + US$ cost
-```
+![Sequence for one question: guard, agent, query_transactions and get_risk_summary on SQLite, search_docs on Pinecone, answer with citations and cost](docs/diagrams/one-question.png)
 
 - **The model never writes SQL.** It fills typed, strict-mode tool inputs; `db.py` validates them and runs fixed, parameterised statements on a read-only connection.
 - **No embedding code in the repo.** `ingest.py` sends raw text to a Pinecone integrated index and `search_docs` sends the query as text; Pinecone embeds both with `llama-text-embed-v2`.
@@ -284,13 +251,7 @@ Each run writes `eval/results/<timestamp>.csv` and a summary JSON, so two runs (
 
 The eval does not tune anything by itself: nothing is trained or fine-tuned, and the model's weights never change. It makes changes measurable. Improvement comes from a loop:
 
-```mermaid
-flowchart LR
-    R[Run 25 fixed questions] --> S[Score each answer<br/>code + judge]
-    S --> D[Diagnose<br/>low scores + judge reasons]
-    D --> C[Change one lever<br/>prompt, tools, retrieval, model]
-    C --> R
-```
+![Eval loop: run 25 questions, score, diagnose, fix, re-run](docs/diagrams/eval-loop.png)
 
 1. **Run** the agent on the 25 questions, each with a reference answer.
 2. **Score** each answer. Code measures what it can: recall@5, tool accuracy, latency and cost. The judge (a second Claude call) handles what code cannot: it reads the question, the answer, the reference answer and the evidence the tools returned, then scores faithfulness (is every claim backed by that evidence?) and correctness, and writes a short reason.
@@ -358,6 +319,7 @@ ui/app.py                Streamlit chat page
 n8n/flagged-withdrawal.json   n8n workflow: webhook -> triage -> route -> alert (any channel)
 docker-compose.yml       API + chat page + n8n
 scripts/flag_withdrawal.sh    sends a test event to the n8n webhook
+scripts/render_diagrams.sh   re-renders docs/diagrams/*.png from their Mermaid source (*.mmd)
 eval/questions.yaml      25 questions with expected sources, tools, reference answers
 eval/run_eval.py         the results table
 tests/                   pytest with a mocked Anthropic client
@@ -371,18 +333,7 @@ A monitoring system holds a withdrawal and calls a webhook. n8n asks the API to 
 
 *W-1042 is flagged from the chat page; n8n routes it to Compliance L2 and the run view shows the path it took. (Recorded with "Ask the agent to explain" off, so no Claude call is made.)*
 
-```mermaid
-flowchart LR
-    M[Monitoring system<br/>holds a withdrawal] -->|POST webhook| W[n8n: Flagged withdrawal]
-    W -->|POST /events/flagged-withdrawal| API[Payments Ops Copilot API]
-    API -->|route + reasons + agent answer| C{Escalate to<br/>Compliance?}
-    C -->|yes| SC[Compliance alert]
-    C -->|no| SO[Ops queue alert]
-    SC --> CH{Channel<br/>configured?}
-    SO --> CH
-    CH -->|no: demo default| R[Reply + n8n run view]
-    CH -->|yes| SL[Slack, Discord, Teams,<br/>Telegram or email]
-```
+![n8n workflow: webhook, triage API call, escalate to Compliance or ops queue, channel check, reply or alert](docs/diagrams/n8n-workflow.png)
 
 **Who decides the route.** `POST /events/flagged-withdrawal` (`src/ops_copilot/triage.py`) applies the escalation rules from the procedures in plain code: a sanctions hit, two or more open high-severity flags on the customer, or an already escalated flag go to Compliance L2; an overdue KYC refresh goes to the KYC team; everything else goes to Payments Ops L1. The agent then writes the explanation and next steps with citations. n8n branches on the `escalate_to_compliance` field, never on the wording of an answer, so the automation is repeatable and testable.
 

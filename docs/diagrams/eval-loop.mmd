@@ -1,0 +1,5 @@
+flowchart LR
+    R[Run 25 fixed questions] --> S[Score each answer<br/>code + judge]
+    S --> D[Diagnose<br/>low scores + judge reasons]
+    D --> C[Change one lever<br/>prompt, tools, retrieval, model]
+    C --> R
