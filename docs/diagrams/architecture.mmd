@@ -1,0 +1,10 @@
+flowchart LR
+    U[Ops analyst / n8n workflow] -->|POST /ask or /events| API[FastAPI]
+    API --> G{Guard<br/>claude-haiku-5-5}
+    G -->|restricted data / off topic| R[Canned refusal]
+    G -->|ops question| A[Agent loop<br/>claude-sonnet-5-5<br/>max 5 tool rounds]
+    A -->|search_docs| P[(Pinecone integrated index<br/>llama-text-embed-v2)]
+    A -->|query_transactions| DB[(SQLite, read-only<br/>fixed SQL)]
+    A -->|get_risk_summary| DB
+    A --> L[logs/requests.jsonl<br/>tokens, cache, cost, latency]
+    A -->|answer + citations + cost| API

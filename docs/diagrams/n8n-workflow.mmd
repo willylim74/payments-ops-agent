@@ -1,0 +1,10 @@
+flowchart LR
+    M[Monitoring system<br/>holds a withdrawal] -->|POST webhook| W[n8n: Flagged withdrawal]
+    W -->|POST /events/flagged-withdrawal| API[Payments Ops Copilot API]
+    API -->|route + reasons + agent answer| C{Escalate to<br/>Compliance?}
+    C -->|yes| SC[Compliance alert]
+    C -->|no| SO[Ops queue alert]
+    SC --> CH{Channel<br/>configured?}
+    SO --> CH
+    CH -->|no: demo default| R[Reply + n8n run view]
+    CH -->|yes| SL[Slack, Discord, Teams,<br/>Telegram or email]

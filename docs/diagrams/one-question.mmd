@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant U as Ops analyst
+    participant API as FastAPI /ask
+    participant H as Guard (Haiku)
+    participant S as Agent (Sonnet)
+    participant DB as SQLite
+    participant PC as Pinecone
+    U->>API: Why is W-1042 on hold, and what should ops do next?
+    API->>H: Is this an ops question?
+    H-->>API: yes
+    API->>S: question + cached system prompt and tools
+    par facts first
+        S->>DB: query_transactions(txn_id=W-1042)
+        S->>DB: get_risk_summary(C-0311)
+    end
+    DB-->>S: 3 hold reasons, flags TM-01/03/05, KYC refresh_due
+    S->>PC: search_docs(escalation rules for two high flags)
+    PC-->>S: withdrawal-holds.md, aml-transaction-monitoring.md chunks
+    S-->>API: answer with numbered steps, owners, deadline, citations
+    API-->>U: answer + citations + tokens + US$ cost
